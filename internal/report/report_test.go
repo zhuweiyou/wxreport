@@ -1,6 +1,7 @@
 package report
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -203,6 +204,34 @@ func TestBuildUsesLocation(t *testing.T) {
 	}
 	if rep.WindowStart != "01-01 08:00" || rep.WindowEnd != "01-01 10:46" {
 		t.Fatalf("window = %q ~ %q", rep.WindowStart, rep.WindowEnd)
+	}
+}
+
+func TestReportJSONIncludesAvatarWxidOnly(t *testing.T) {
+	rep := Report{
+		Topics: []Topic{{
+			AvatarWxid: "wxid_topic",
+			AvatarData: "data:image/png;base64,AAAA",
+			Participants: []Participant{{
+				Name:       "甲",
+				AvatarWxid: "wxid_member",
+				AvatarData: "data:image/png;base64,BBBB",
+			}},
+		}},
+	}
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, `"avatar_wxid":"wxid_topic"`) {
+		t.Fatalf("话题 wxid 未写入 JSON: %s", text)
+	}
+	if !strings.Contains(text, `"avatar_wxid":"wxid_member"`) {
+		t.Fatalf("参与者 wxid 未写入 JSON: %s", text)
+	}
+	if strings.Contains(text, "data:image") {
+		t.Fatalf("AvatarData 不应写入 JSON: %s", text)
 	}
 }
 

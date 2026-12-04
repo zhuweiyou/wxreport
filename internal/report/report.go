@@ -46,8 +46,8 @@ type Topic struct {
 	Initial string `json:"initial,omitempty"`
 	// AvatarURL 是话题中消息最多者的头像地址（SIWX 本地接口）。
 	AvatarURL string `json:"avatar_url,omitempty"`
-	// AvatarWxid 是头像对应的成员 wxid，仅用于本地拉取，不写入报告 JSON。
-	AvatarWxid string `json:"-"`
+	// AvatarWxid 是头像对应的成员 wxid；写入报告 JSON，重放历史报告时可直接拉头像。
+	AvatarWxid string `json:"avatar_wxid,omitempty"`
 	// AvatarData 是头像的 data URI，仅用于截图 HTML，不写入报告 JSON。
 	AvatarData string `json:"-"`
 }
@@ -68,8 +68,8 @@ type Participant struct {
 	Initial string `json:"initial,omitempty"`
 	// AvatarURL 是该参与者的头像地址。
 	AvatarURL string `json:"avatar_url,omitempty"`
-	// AvatarWxid 仅用于本地拉取头像，不写入报告 JSON。
-	AvatarWxid string `json:"-"`
+	// AvatarWxid 是拉取头像用的成员 wxid；写入报告 JSON，便于重放。
+	AvatarWxid string `json:"avatar_wxid,omitempty"`
 	// AvatarData 是头像 data URI，仅用于截图 HTML。
 	AvatarData string `json:"-"`
 }

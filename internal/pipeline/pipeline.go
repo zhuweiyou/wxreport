@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"wxreport/internal/compress"
@@ -172,48 +173,60 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 	}
 	printRanking(stdout, rep)
 
-	_, _ = fmt.Fprintln(stdout, "== 生成长图 ==")
-	if opts.AvatarBaseURL != "" {
-		// 把话题头像和参与者头像拉下来内嵌成 data URI，保证截图自包含；
-		// 同一 wxid 只请求一次。
-		cache := make(map[string]string)
-		fetch := func(wxid string) string {
-			if wxid == "" {
-				return ""
-			}
-			if uri, ok := cache[wxid]; ok {
-				return uri
-			}
-			data, avatarErr := siwx.FetchAvatar(opts.Account, wxid)
-			if avatarErr != nil {
-				cache[wxid] = ""
-				return ""
-			}
-			uri := "data:" + imageMIME(data) + ";base64," + base64.StdEncoding.EncodeToString(data)
-			cache[wxid] = uri
-			return uri
-		}
-		for i := range rep.Topics {
-			topic := &rep.Topics[i]
-			topic.AvatarData = fetch(topic.AvatarWxid)
-			for j := range topic.Participants {
-				participant := &topic.Participants[j]
-				participant.AvatarData = fetch(participant.AvatarWxid)
-			}
-		}
+	return renderAndUpload(ctx, opts, &rep, slug, reportPath, export.Total, export.Participants, steps, stdout)
+}
+
+// RenderFromReport 读取已存档的报告 JSON，重新渲染 HTML/长图并上传；
+// 跳过刷新、导出、总结与状态合并，用于修复历史报告或重发长图。
+func RenderFromReport(ctx context.Context, opts Options, reportPath string, steps Steps, stdout io.Writer) (Result, error) {
+	if opts.Root == "" {
+		return Result{}, errors.New("root 不能为空")
 	}
-	htmlResult, err := report.HTML(rep, report.HTMLOptions{
+	if steps == nil {
+		return Result{}, errors.New("steps 不能为空")
+	}
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return Result{}, fmt.Errorf("读取报告: %w", err)
+	}
+	var rep report.Report
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		return Result{}, fmt.Errorf("解析报告 %s: %w", filepath.Base(reportPath), err)
+	}
+	slug := strings.TrimSuffix(filepath.Base(reportPath), filepath.Ext(reportPath))
+	_, _ = fmt.Fprintf(stdout, "== 从存档重建：%s ==\n", slug)
+	return renderAndUpload(ctx, opts, &rep, slug, reportPath, rep.MessageTotal, rep.ParticipantTotal, steps, stdout)
+}
+
+// renderAndUpload 是报告之后的公共链路：补头像、渲染 HTML、截图、压缩、上传。
+func renderAndUpload(
+	ctx context.Context, opts Options, rep *report.Report,
+	slug, reportPath string, messageTotal, participants int,
+	steps Steps, stdout io.Writer,
+) (Result, error) {
+	dataDir := filepath.Join(opts.Root, "data")
+	reportsDir := filepath.Join(dataDir, "reports")
+
+	_, _ = fmt.Fprintln(stdout, "== 生成长图 ==")
+	fillAvatars(rep, opts)
+
+	htmlResult, err := report.HTML(*rep, report.HTMLOptions{
 		Title: opts.Title,
 		Theme: opts.Theme,
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("report html: %w", err)
 	}
+	// HTML 与报告 JSON 同级落盘：既避开 data URL 的约 2MB 上限，也保留失败现场。
+	htmlPath := filepath.Join(reportsDir, slug+".html")
+	if err := fsutil.WriteFileAtomic(htmlPath, htmlResult.HTML, 0o644); err != nil {
+		return Result{}, fmt.Errorf("写报告 HTML: %w", err)
+	}
 	shotResult, err := steps.Shot(ctx, shot.Options{
-		HTML:  htmlResult.HTML,
-		Slug:  slug,
-		Width: htmlResult.Width,
-		Scale: shot.DefaultScale,
+		HTMLPath: htmlPath,
+		Slug:     slug,
+		Width:    htmlResult.Width,
+		Scale:    shot.DefaultScale,
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("shot: %w", err)
@@ -243,8 +256,8 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 	result := Result{
 		ReportPath:   reportPath,
 		ImagePath:    imagePath,
-		MessageTotal: export.Total,
-		Participants: export.Participants,
+		MessageTotal: messageTotal,
+		Participants: participants,
 		Topics:       len(rep.Topics),
 	}
 	if opts.NoUpload {
@@ -269,6 +282,38 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 	result.PublicURL = publicURL
 	_, _ = fmt.Fprintf(stdout, "已上传（覆盖）%s\n", publicURL)
 	return result, nil
+}
+
+// fillAvatars 把头像内嵌成 data URI。wxid 直接来自报告 JSON 的 avatar_wxid 字段。
+func fillAvatars(rep *report.Report, opts Options) {
+	if opts.AvatarBaseURL == "" {
+		return
+	}
+	cache := make(map[string]string)
+	fetch := func(wxid string) string {
+		if wxid == "" {
+			return ""
+		}
+		if uri, ok := cache[wxid]; ok {
+			return uri
+		}
+		data, err := siwx.FetchAvatar(opts.Account, wxid)
+		if err != nil {
+			cache[wxid] = ""
+			return ""
+		}
+		uri := "data:" + imageMIME(data) + ";base64," + base64.StdEncoding.EncodeToString(data)
+		cache[wxid] = uri
+		return uri
+	}
+	for i := range rep.Topics {
+		topic := &rep.Topics[i]
+		topic.AvatarData = fetch(topic.AvatarWxid)
+		for j := range topic.Participants {
+			participant := &topic.Participants[j]
+			participant.AvatarData = fetch(participant.AvatarWxid)
+		}
+	}
 }
 
 func loadExport(path string) (*rank.Export, error) {

@@ -7,12 +7,12 @@ package shot
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
 	"math"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +35,10 @@ const (
 
 // Options 控制截图行为。
 type Options struct {
-	HTML       []byte
+	HTML []byte
+	// HTMLPath 是已落盘的自包含 HTML。优先用它（file:// 打开），避免把整份报告
+	// 塞进 data URL —— Chrome 对顶层 URL 有约 2MB 上限，超限会报 ERR_ABORTED。
+	HTMLPath   string
 	Slug       string
 	Width      int
 	Scale      int
@@ -48,6 +51,33 @@ type Result struct {
 	PNG    []byte
 	Width  int
 	Height int
+}
+
+// pageURLFor 返回给 Chrome 导航的 file:// URL。优先用调用方已落盘的 HTML；
+// 否则把内存里的 HTML 写进临时文件，调用方退出时清理。
+func pageURLFor(opts Options) (string, func(), error) {
+	if opts.HTMLPath != "" {
+		abs, err := filepath.Abs(opts.HTMLPath)
+		if err != nil {
+			return "", func() {}, fmt.Errorf("解析报告路径: %w", err)
+		}
+		return (&url.URL{Scheme: "file", Path: abs}).String(), func() {}, nil
+	}
+	tmp, err := os.CreateTemp("", "wxreport-*.html")
+	if err != nil {
+		return "", func() {}, fmt.Errorf("创建临时 HTML: %w", err)
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(opts.HTML); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return "", func() {}, fmt.Errorf("写临时 HTML: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return "", func() {}, fmt.Errorf("关闭临时 HTML: %w", err)
+	}
+	return (&url.URL{Scheme: "file", Path: name}).String(), func() { _ = os.Remove(name) }, nil
 }
 
 // Capture 把自包含 HTML 截成整页 PNG。
@@ -63,7 +93,7 @@ func Capture(ctx context.Context, opts Options) (Result, error) {
 	if scale > 3 {
 		return Result{}, fmt.Errorf("scale 最大为 3，当前 %d", scale)
 	}
-	if len(opts.HTML) == 0 {
+	if len(opts.HTML) == 0 && opts.HTMLPath == "" {
 		return Result{}, fmt.Errorf("HTML 不能为空")
 	}
 	slug := opts.Slug
@@ -92,14 +122,30 @@ func Capture(ctx context.Context, opts Options) (Result, error) {
 	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx)
 	defer cancelBrowser()
 
-	// 用 data URL 加载，避免临时文件路径在 Windows/macOS 上的差异。
-	dataURL := "data:text/html;charset=utf-8;base64," + base64.StdEncoding.EncodeToString(opts.HTML)
-	if err := chromedp.Do(browserCtx,
-		chromedp.EmulateViewport(int64(width), 900),
-		chromedp.Navigate(dataURL),
-		chromedp.WaitVisible(chromedp.CSS(`main.page`)),
-	); err != nil {
-		return Result{}, fmt.Errorf("打开报告页 %s: %w", slug, err)
+	// 用 file:// 打开落盘的 HTML，不要把整份报告塞进 data URL：Chrome 对顶层
+	// URL 有约 2MB 上限，报告带头像容易超限，表现为 page load error ERR_ABORTED。
+	pageURL, cleanup, err := pageURLFor(opts)
+	if err != nil {
+		return Result{}, err
+	}
+	defer cleanup()
+	if len(opts.HTML) > 0 {
+		fmt.Fprintf(os.Stderr, "报告 HTML %d 字节\n", len(opts.HTML))
+	}
+	var openErr error
+	for attempt := 1; attempt <= 2; attempt++ {
+		openErr = chromedp.Do(browserCtx,
+			chromedp.EmulateViewport(int64(width), 900),
+			chromedp.Navigate(pageURL),
+			chromedp.WaitVisible(chromedp.CSS(`main.page`)),
+		)
+		if openErr == nil {
+			break
+		}
+		fmt.Fprintf(os.Stderr, "警告: 打开报告页 %s 失败（第 %d 次）：%v\n", slug, attempt, openErr)
+	}
+	if openErr != nil {
+		return Result{}, fmt.Errorf("打开报告页 %s: %w", slug, openErr)
 	}
 
 	// 样式已内嵌，这里只等字体就绪，避免标题/正文用回退字体。

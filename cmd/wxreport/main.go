@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -28,8 +29,9 @@ import (
 const usageText = `wxreport
 
 用法:
-  wxreport          常驻运行，按 WXREPORT_CRON 定时执行
-  wxreport --once   立即执行一次后退出
+  wxreport                       常驻运行，按 WXREPORT_CRON 定时执行
+  wxreport --once                立即执行一次后退出
+  wxreport --from-report <json>  用已存档的报告 JSON 重建 HTML/长图并上传，跳过刷新、导出与总结
 
 配置:
   当前目录的 .env（同名环境变量优先）`
@@ -52,6 +54,7 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout, usageText)
 	}
 	once := flags.Bool("once", false, "立即执行一次后退出")
+	fromReport := flags.String("from-report", "", "用已存档的报告 JSON 重建 HTML/长图并上传，跳过刷新、导出与总结")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -64,6 +67,13 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 	}
 
 	ctx := context.Background()
+	if *fromReport != "" {
+		if err := runFromReport(ctx, root, *fromReport, stdout); err != nil {
+			_, _ = fmt.Fprintln(stderr, "错误:", err)
+			return 1
+		}
+		return 0
+	}
 	if *once {
 		if err := runOnce(ctx, root, stdout); err != nil {
 			_, _ = fmt.Fprintln(stderr, "错误:", err)
@@ -110,6 +120,36 @@ func runOnce(ctx context.Context, root string, stdout io.Writer) error {
 		return nil
 	}
 	_, _ = fmt.Fprintf(stdout, "完成：%s\n", result.ReportPath)
+	return nil
+}
+
+// runFromReport 读取已存档的报告 JSON，重建 HTML/长图并上传，跳过总结。
+func runFromReport(ctx context.Context, root, path string, stdout io.Writer) error {
+	_, loc, err := loadLocation()
+	if err != nil {
+		return err
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
+	}
+	result, err := pipeline.RenderFromReport(ctx, pipeline.Options{
+		Root:           root,
+		Account:        os.Getenv("SIWX_ACCOUNT"),
+		Chat:           os.Getenv("SIWX_CHAT"),
+		ChatName:       os.Getenv("SIWX_CHAT_NAME"),
+		OSSPath:        os.Getenv("OSS_PATH"),
+		NoUpload:       !envBool("WXREPORT_UPLOAD", false),
+		NoParticipants: !envBool("WXREPORT_PARTICIPANTS", true),
+		Compress:       envBool("WXREPORT_COMPRESS", true),
+		Title:          os.Getenv("WXREPORT_TITLE"),
+		Theme:          os.Getenv("WXREPORT_THEME"),
+		Location:       loc,
+		AvatarBaseURL:  siwx.BaseURL(),
+	}, path, liveSteps{}, stdout)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "完成：%s\n", result.ImagePath)
 	return nil
 }
 
