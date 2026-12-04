@@ -1,9 +1,46 @@
 package report
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
+
+// 同一个 wxid 在任意话题里都必须拿到同一个底色，否则兜底首字头像会被误认成不同的人。
+func TestAvatarColorSameForSameWxid(t *testing.T) {
+	rep := Report{
+		Title: "t",
+		Topics: []Topic{
+			{
+				Rank:       1,
+				Title:      "话题一",
+				AvatarWxid: "wxid_same",
+				Participants: []Participant{{
+					Name:       "甲",
+					AvatarWxid: "wxid_same",
+				}},
+			},
+			{Rank: 2, Title: "话题二", AvatarWxid: "wxid_same"},
+		},
+	}
+	result, err := HTML(rep, HTMLOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(result.HTML)
+	want := avatarColorIndex("wxid_same")
+	if !strings.Contains(html, fmt.Sprintf("moment__avatar--c%d\"", want)) {
+		t.Fatalf("未使用基于 wxid 的底色 c%d", want)
+	}
+	for index := 1; index <= 10; index++ {
+		if index == want {
+			continue
+		}
+		if strings.Contains(html, fmt.Sprintf("moment__avatar--c%d\"", index)) {
+			t.Fatalf("同一 wxid 出现多个话题底色：c%d 与 c%d", want, index)
+		}
+	}
+}
 
 func testReport() Report {
 	return Report{

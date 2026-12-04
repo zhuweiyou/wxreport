@@ -36,12 +36,48 @@ type reportPage struct {
 type htmlTopic struct {
 	Topic
 	AvatarSrc    template.URL
+	ColorIndex   int
 	Participants []htmlParticipant
 }
 
 type htmlParticipant struct {
 	Participant
-	AvatarSrc template.URL
+	AvatarSrc  template.URL
+	ColorIndex int
+}
+
+// avatarColorIndex 按稳定身份取 1–10 的底色序号。同一 wxid 在任何话题、
+// 任何位置都得到同一颜色，避免兜底首字头像被误认成不同的人。
+func avatarColorIndex(seed string) int {
+	if seed == "" {
+		return 1
+	}
+	var hash uint32 = 2166136261
+	for i := 0; i < len(seed); i++ {
+		hash ^= uint32(seed[i])
+		hash *= 16777619
+	}
+	return int(hash%10) + 1
+}
+
+func topicAvatarSeed(topic Topic) string {
+	if topic.AvatarWxid != "" {
+		return topic.AvatarWxid
+	}
+	if topic.AvatarURL != "" {
+		return topic.AvatarURL
+	}
+	return topic.Initial
+}
+
+func participantAvatarSeed(participant Participant) string {
+	if participant.AvatarWxid != "" {
+		return participant.AvatarWxid
+	}
+	if participant.AvatarURL != "" {
+		return participant.AvatarURL
+	}
+	return participant.Name
 }
 
 // HTML 用结构化报告生成一份自包含的移动端页面，供 headless Chrome 截图。
@@ -70,9 +106,18 @@ func HTML(rep Report, opts HTMLOptions) (HTMLResult, error) {
 			if participant.AvatarData != "" {
 				participantSrc = template.URL(participant.AvatarData)
 			}
-			participants[j] = htmlParticipant{Participant: participant, AvatarSrc: participantSrc}
+			participants[j] = htmlParticipant{
+				Participant: participant,
+				AvatarSrc:   participantSrc,
+				ColorIndex:  avatarColorIndex(participantAvatarSeed(participant)),
+			}
 		}
-		topics[i] = htmlTopic{Topic: topic, AvatarSrc: src, Participants: participants}
+		topics[i] = htmlTopic{
+			Topic:        topic,
+			AvatarSrc:    src,
+			ColorIndex:   avatarColorIndex(topicAvatarSeed(topic)),
+			Participants: participants,
+		}
 	}
 
 	fontCSS := theme.SharedFontCSS()

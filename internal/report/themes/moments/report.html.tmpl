@@ -23,7 +23,7 @@
       <section class="feed">
         {{range .Topics}}
         <article class="topic moment">
-          <div class="moment__avatar moment__avatar--{{.Rank}}">
+          <div class="moment__avatar moment__avatar--c{{.ColorIndex}}">
             <span class="moment__initial">{{.Initial}}</span>
             {{if .AvatarSrc}}<img class="moment__avatar-img" src="{{.AvatarSrc}}" alt="" onerror="this.remove()" />{{end}}
           </div>
@@ -38,7 +38,7 @@
             <div class="moment__comments">
               {{if .Participants}}
               <div class="moment__likes">
-                <span class="moment__likes-avatars">{{range .Participants}}<span class="moment__person-avatar">{{.Initial}}{{if .AvatarSrc}}<img class="moment__person-avatar-img" src="{{.AvatarSrc}}" alt="" onerror="this.remove()" />{{end}}</span>{{end}}</span>
+                <span class="moment__likes-avatars">{{range .Participants}}<span class="moment__person-avatar moment__person-avatar--c{{.ColorIndex}}">{{.Initial}}{{if .AvatarSrc}}<img class="moment__person-avatar-img" src="{{.AvatarSrc}}" alt="" onerror="this.remove()" />{{end}}</span>{{end}}</span>
               </div>
               {{end}}
               {{if .Commentary}}

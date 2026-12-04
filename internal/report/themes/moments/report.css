@@ -158,16 +158,16 @@ body {
   object-fit: cover;
 }
 
-.moment__avatar--1 { background: linear-gradient(145deg, #7f9ab8 0%, #58718c 100%); }
-.moment__avatar--2 { background: linear-gradient(145deg, #9a86ad 0%, #6e5c80 100%); }
-.moment__avatar--3 { background: linear-gradient(145deg, #8fa886 0%, #657d5e 100%); }
-.moment__avatar--4 { background: linear-gradient(145deg, #b79373 0%, #89674a 100%); }
-.moment__avatar--5 { background: linear-gradient(145deg, #86a9b1 0%, #5f7f87 100%); }
-.moment__avatar--6 { background: linear-gradient(145deg, #b18782 0%, #84605b 100%); }
-.moment__avatar--7 { background: linear-gradient(145deg, #949bb5 0%, #6a718d 100%); }
-.moment__avatar--8 { background: linear-gradient(145deg, #b0a37d 0%, #7e7352 100%); }
-.moment__avatar--9 { background: linear-gradient(145deg, #8eab9b 0%, #657f70 100%); }
-.moment__avatar--10 { background: linear-gradient(145deg, #a98a99 0%, #7b5d6b 100%); }
+.moment__avatar--c1 { background: linear-gradient(145deg, #7f9ab8 0%, #58718c 100%); }
+.moment__avatar--c2 { background: linear-gradient(145deg, #9a86ad 0%, #6e5c80 100%); }
+.moment__avatar--c3 { background: linear-gradient(145deg, #8fa886 0%, #657d5e 100%); }
+.moment__avatar--c4 { background: linear-gradient(145deg, #b79373 0%, #89674a 100%); }
+.moment__avatar--c5 { background: linear-gradient(145deg, #86a9b1 0%, #5f7f87 100%); }
+.moment__avatar--c6 { background: linear-gradient(145deg, #b18782 0%, #84605b 100%); }
+.moment__avatar--c7 { background: linear-gradient(145deg, #949bb5 0%, #6a718d 100%); }
+.moment__avatar--c8 { background: linear-gradient(145deg, #b0a37d 0%, #7e7352 100%); }
+.moment__avatar--c9 { background: linear-gradient(145deg, #8eab9b 0%, #657f70 100%); }
+.moment__avatar--c10 { background: linear-gradient(145deg, #a98a99 0%, #7b5d6b 100%); }
 
 .moment__main {
   flex: 1;
@@ -237,6 +237,17 @@ body {
   font-weight: 700;
   line-height: 1;
 }
+
+.moment__person-avatar--c1 { background: linear-gradient(145deg, #7f9ab8 0%, #58718c 100%); }
+.moment__person-avatar--c2 { background: linear-gradient(145deg, #9a86ad 0%, #6e5c80 100%); }
+.moment__person-avatar--c3 { background: linear-gradient(145deg, #8fa886 0%, #657d5e 100%); }
+.moment__person-avatar--c4 { background: linear-gradient(145deg, #b79373 0%, #89674a 100%); }
+.moment__person-avatar--c5 { background: linear-gradient(145deg, #86a9b1 0%, #5f7f87 100%); }
+.moment__person-avatar--c6 { background: linear-gradient(145deg, #b18782 0%, #84605b 100%); }
+.moment__person-avatar--c7 { background: linear-gradient(145deg, #949bb5 0%, #6a718d 100%); }
+.moment__person-avatar--c8 { background: linear-gradient(145deg, #b0a37d 0%, #7e7352 100%); }
+.moment__person-avatar--c9 { background: linear-gradient(145deg, #8eab9b 0%, #657f70 100%); }
+.moment__person-avatar--c10 { background: linear-gradient(145deg, #a98a99 0%, #7b5d6b 100%); }
 
 .moment__person-avatar-img {
   position: absolute;
