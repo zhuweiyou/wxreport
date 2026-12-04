@@ -25,10 +25,22 @@ type fakeSteps struct {
 	export       rank.Export
 	update       *reportstate.Update
 	png          []byte
+	chatName     string
 	refreshErr   error
 	exportErr    error
+	chatNameErr  error
 	summarizeErr error
 	gotPlan      *reportstate.Plan
+}
+
+func (f *fakeSteps) ChatName(ctx context.Context, account, chat string) (string, error) {
+	if f.chatNameErr != nil {
+		return "", f.chatNameErr
+	}
+	if f.chatName == "" {
+		return "测试群", nil
+	}
+	return f.chatName, nil
 }
 
 func (f *fakeSteps) Refresh(ctx context.Context, account string) error {

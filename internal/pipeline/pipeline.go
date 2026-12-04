@@ -54,10 +54,11 @@ type Result struct {
 	Skipped      bool
 }
 
-// Steps 是需要外部副作用的三步：SIWX 刷新、SIWX 导出、模型总结、截图。
+// Steps 是需要外部副作用的步骤：SIWX 刷新/导出、群名、模型总结、截图。
 type Steps interface {
 	Refresh(ctx context.Context, account string) error
 	Export(ctx context.Context, account, chat string, start, end int64, out string) (siwx.ExportStats, error)
+	ChatName(ctx context.Context, account, chat string) (string, error)
 	Summarize(ctx context.Context, plan *reportstate.Plan) (*reportstate.Update, error)
 	Shot(ctx context.Context, opts shot.Options) (shot.Result, error)
 }
@@ -96,6 +97,13 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 	_, _ = fmt.Fprintln(stdout, "== 刷新 DB 缓存 ==")
 	if err := steps.Refresh(ctx, opts.Account); err != nil {
 		return Result{}, fmt.Errorf("refresh-db: %w", err)
+	}
+	// 没显式配置群名时尝试从 contact 库读最新群名；读不到就保持空，
+	// 由 report.Build 回退到 state 里的旧名或群 ID，不影响主流程。
+	if opts.ChatName == "" {
+		if name, err := steps.ChatName(ctx, opts.Account, opts.Chat); err == nil && name != "" {
+			opts.ChatName = name
+		}
 	}
 
 	_, _ = fmt.Fprintln(stdout, "== 导出消息 ==")

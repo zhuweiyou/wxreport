@@ -235,6 +235,10 @@ func (s liveSteps) Export(ctx context.Context, account, chat string, start, end 
 	return siwx.Export(account, chat, start, end, out)
 }
 
+func (s liveSteps) ChatName(ctx context.Context, account, chat string) (string, error) {
+	return siwx.FetchChatName(account, chat)
+}
+
 func (s liveSteps) Summarize(ctx context.Context, plan *reportstate.Plan) (*reportstate.Update, error) {
 	return s.summarizer.Summarize(ctx, plan)
 }
