@@ -13,7 +13,6 @@ internal/report/               报告构建：结构化 JSON、HTML 渲染
 internal/summarize/            OpenAI 兼容接口调用与总结提示词
 internal/rank/                 话轮模型：话轮、有效参与人数、文字/密集度
 internal/shot/                长图：headless 截图
-internal/oss/                  阿里云 OSS 上传
 internal/compress/             本地 256 色 PNG 压缩
 internal/fsutil/               原子写入
 .env.example                   配置模板
@@ -33,7 +32,6 @@ logs/                          daemon 日志目录（已 gitignore，可选）
 - 所有行为都由 `.env` 决定，没有命令行覆盖参数。
 - 编译产物默认在项目根目录（`make build`），分发时与 `.env` 放同一目录。
 - 配置优先级：环境变量 > `.env` > 代码默认值。
-- `OSSConfig` 也会通过 `godotenv.Read(root/.env)` 读取 OSS 配置。
 
 ## 单次执行流程
 
@@ -47,7 +45,7 @@ logs/                          daemon 日志目录（已 gitignore，可选）
    - 解析失败时把错误反馈给模型重试，最多 3 次
 6. 合并差异，写回 `data/topics.json`
 7. 生成 `data/reports/<YYYYMMDDHHMMSS>.json` 存档
-8. 生成长图，按 `WXREPORT_COMPRESS` 做 256 色压缩，按配置上传 OSS
+8. 生成长图，按 `WXREPORT_COMPRESS` 做 256 色压缩，保存到 `data/latest-report.png`
 
 `pipeline.Steps` 抽象了 Refresh / Export / Summarize / Shot 四个外部副作用，测试用 fake 实现。
 
@@ -125,10 +123,6 @@ N_eff = 1 / Σ(pᵢ²)          pᵢ = 第 i 个人在该话题的话轮占比
 
 - headless Chrome 截图
 - 默认输出 `data/latest-report.png`
-
-OSS 上传由 `internal/oss`：
-
-- 默认关闭，`WXREPORT_UPLOAD=true` 且 `OSS_*` 完整时才上传
 
 压缩由 `internal/compress`：
 
@@ -251,7 +245,6 @@ go test ./internal/pipeline    # 只测编排
 | `internal/summarize` | 解析重试 |
 | `internal/rank` | 话轮、密集度、回退分数 |
 | `internal/shot` | 无自动测试（依赖 Chrome） |
-| `internal/oss` | OSS 配置、公网地址 |
 | `internal/compress` | 尺寸保持、非法输入 |
 | `internal/fsutil` | 原子写入、目录创建 |
 

@@ -8,7 +8,7 @@ dist/
 logs/
 # 本机数据目录：topics.json 持久，报告在 reports/，其余中间产物可随时删（只忽略根目录 data/）
 /data/
-# 本机私有配置（账号、群 ID、群名、模型、OSS 密钥），不进入仓库
+# 本机私有配置（账号、群 ID、群名、模型密钥），不进入仓库
 .env
 # daemon 运行时 pid
 .wxreport.pid

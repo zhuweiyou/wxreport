@@ -31,7 +31,7 @@ const usageText = `wxreport
 用法:
   wxreport                       常驻运行，按 WXREPORT_CRON 定时执行
   wxreport --once                立即执行一次后退出
-  wxreport --from-report <json>  用已存档的报告 JSON 重建 HTML/长图并上传，跳过刷新、导出与总结
+  wxreport --from-report <json>  用已存档的报告 JSON 重建 HTML/长图，跳过刷新、导出与总结
 
 配置:
   当前目录的 .env（同名环境变量优先）`
@@ -54,7 +54,7 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout, usageText)
 	}
 	once := flags.Bool("once", false, "立即执行一次后退出")
-	fromReport := flags.String("from-report", "", "用已存档的报告 JSON 重建 HTML/长图并上传，跳过刷新、导出与总结")
+	fromReport := flags.String("from-report", "", "用已存档的报告 JSON 重建 HTML/长图，跳过刷新、导出与总结")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -104,8 +104,6 @@ func runOnce(ctx context.Context, root string, stdout io.Writer) error {
 		Account:        os.Getenv("SIWX_ACCOUNT"),
 		Chat:           os.Getenv("SIWX_CHAT"),
 		ChatName:       os.Getenv("SIWX_CHAT_NAME"),
-		OSSPath:        os.Getenv("OSS_PATH"),
-		NoUpload:       !envBool("WXREPORT_UPLOAD", false),
 		NoParticipants: !envBool("WXREPORT_PARTICIPANTS", true),
 		Compress:       envBool("WXREPORT_COMPRESS", true),
 		Title:          os.Getenv("WXREPORT_TITLE"),
@@ -123,7 +121,7 @@ func runOnce(ctx context.Context, root string, stdout io.Writer) error {
 	return nil
 }
 
-// runFromReport 读取已存档的报告 JSON，重建 HTML/长图并上传，跳过总结。
+// runFromReport 读取已存档的报告 JSON，重建 HTML/长图，跳过总结。
 func runFromReport(ctx context.Context, root, path string, stdout io.Writer) error {
 	_, loc, err := loadLocation()
 	if err != nil {
@@ -137,8 +135,6 @@ func runFromReport(ctx context.Context, root, path string, stdout io.Writer) err
 		Account:        os.Getenv("SIWX_ACCOUNT"),
 		Chat:           os.Getenv("SIWX_CHAT"),
 		ChatName:       os.Getenv("SIWX_CHAT_NAME"),
-		OSSPath:        os.Getenv("OSS_PATH"),
-		NoUpload:       !envBool("WXREPORT_UPLOAD", false),
 		NoParticipants: !envBool("WXREPORT_PARTICIPANTS", true),
 		Compress:       envBool("WXREPORT_COMPRESS", true),
 		Title:          os.Getenv("WXREPORT_TITLE"),

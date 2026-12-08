@@ -16,7 +16,6 @@ import (
 
 	"wxreport/internal/compress"
 	"wxreport/internal/fsutil"
-	"wxreport/internal/oss"
 	"wxreport/internal/rank"
 	"wxreport/internal/report"
 	"wxreport/internal/shot"
@@ -32,8 +31,6 @@ type Options struct {
 	ChatName       string
 	Start          int64
 	End            int64
-	OSSPath        string
-	NoUpload       bool
 	NoParticipants bool
 	Compress       bool
 	Title          string
@@ -47,7 +44,6 @@ type Options struct {
 type Result struct {
 	ReportPath   string
 	ImagePath    string
-	PublicURL    string
 	MessageTotal int
 	Participants int
 	Topics       int
@@ -181,11 +177,11 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 	}
 	printRanking(stdout, rep)
 
-	return renderAndUpload(ctx, opts, &rep, slug, reportPath, export.Total, export.Participants, steps, stdout)
+	return render(ctx, opts, &rep, slug, reportPath, export.Total, export.Participants, steps, stdout)
 }
 
-// RenderFromReport 读取已存档的报告 JSON，重新渲染 HTML/长图并上传；
-// 跳过刷新、导出、总结与状态合并，用于修复历史报告或重发长图。
+// RenderFromReport 读取已存档的报告 JSON，重新渲染 HTML/长图；
+// 跳过刷新、导出、总结与状态合并，用于修复历史报告或重发生成长图。
 func RenderFromReport(ctx context.Context, opts Options, reportPath string, steps Steps, stdout io.Writer) (Result, error) {
 	if opts.Root == "" {
 		return Result{}, errors.New("root 不能为空")
@@ -203,11 +199,11 @@ func RenderFromReport(ctx context.Context, opts Options, reportPath string, step
 	}
 	slug := strings.TrimSuffix(filepath.Base(reportPath), filepath.Ext(reportPath))
 	_, _ = fmt.Fprintf(stdout, "== 从存档重建：%s ==\n", slug)
-	return renderAndUpload(ctx, opts, &rep, slug, reportPath, rep.MessageTotal, rep.ParticipantTotal, steps, stdout)
+	return render(ctx, opts, &rep, slug, reportPath, rep.MessageTotal, rep.ParticipantTotal, steps, stdout)
 }
 
-// renderAndUpload 是报告之后的公共链路：补头像、渲染 HTML、截图、压缩、上传。
-func renderAndUpload(
+// render 是报告之后的公共链路：补头像、渲染 HTML、截图、压缩，输出本地长图。
+func render(
 	ctx context.Context, opts Options, rep *report.Report,
 	slug, reportPath string, messageTotal, participants int,
 	steps Steps, stdout io.Writer,
@@ -261,35 +257,13 @@ func renderAndUpload(
 	_, _ = fmt.Fprintf(stdout, "已生成 %s（%d×%d，报告 %s，%d KB）\n",
 		imagePath, shotResult.Width, shotResult.Height, shotResult.Slug, len(pngData)/1024)
 
-	result := Result{
+	return Result{
 		ReportPath:   reportPath,
 		ImagePath:    imagePath,
 		MessageTotal: messageTotal,
 		Participants: participants,
 		Topics:       len(rep.Topics),
-	}
-	if opts.NoUpload {
-		return result, nil
-	}
-	cfg, err := oss.LoadConfig(opts.Root)
-	if err != nil {
-		_, _ = fmt.Fprintf(stdout, "未配置 OSS，跳过上传（本地图片已生成）：%v\n", err)
-		return result, nil
-	}
-	objectPath := opts.OSSPath
-	if objectPath == "" {
-		objectPath = cfg.Path
-	}
-	if objectPath == "" {
-		objectPath = "latest-report.png"
-	}
-	publicURL, err := oss.Upload(cfg, objectPath, pngData)
-	if err != nil {
-		return Result{}, err
-	}
-	result.PublicURL = publicURL
-	_, _ = fmt.Fprintf(stdout, "已上传（覆盖）%s\n", publicURL)
-	return result, nil
+	}, nil
 }
 
 // fillAvatars 把头像内嵌成 data URI。wxid 直接来自报告 JSON 的 avatar_wxid 字段。

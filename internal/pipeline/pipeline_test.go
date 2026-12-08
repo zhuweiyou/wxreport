@@ -100,7 +100,7 @@ func TestRunEndToEnd(t *testing.T) {
 	var out bytes.Buffer
 	result, err := Run(context.Background(), Options{
 		Root: root, Account: "wxid", Chat: "c@chatroom", ChatName: "测试群",
-		Start: 1000, End: 2000, NoUpload: true, NoParticipants: true,
+		Start: 1000, End: 2000, NoParticipants: true,
 	}, steps, &out)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -154,7 +154,7 @@ func TestRunSkipsWhenNoMessages(t *testing.T) {
 	var out bytes.Buffer
 	result, err := Run(context.Background(), Options{
 		Root: root, Account: "wxid", Chat: "c@chatroom",
-		Start: 1000, End: 2000, NoUpload: true,
+		Start: 1000, End: 2000,
 	}, steps, &out)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -180,7 +180,7 @@ func TestRunStopsOnSummarizeError(t *testing.T) {
 	var out bytes.Buffer
 	_, err := Run(context.Background(), Options{
 		Root: root, Account: "wxid", Chat: "c@chatroom",
-		Start: 1000, End: 2000, NoUpload: true,
+		Start: 1000, End: 2000,
 	}, steps, &out)
 	if err == nil || !strings.Contains(err.Error(), "总结") {
 		t.Fatalf("err = %v, want 总结 error", err)
@@ -206,7 +206,7 @@ func TestRunCompressFallback(t *testing.T) {
 	var out bytes.Buffer
 	_, err := Run(context.Background(), Options{
 		Root: root, Account: "wxid", Chat: "c@chatroom",
-		Start: 1000, End: 2000, NoUpload: true, Compress: true,
+		Start: 1000, End: 2000, Compress: true,
 	}, steps, &out)
 	if err != nil {
 		t.Fatal(err)
@@ -243,7 +243,7 @@ func TestRunCompressesImage(t *testing.T) {
 	var out bytes.Buffer
 	result, err := Run(context.Background(), Options{
 		Root: root, Account: "wxid", Chat: "c@chatroom",
-		Start: 1000, End: 2000, NoUpload: true, Compress: true,
+		Start: 1000, End: 2000, Compress: true,
 	}, steps, &out)
 	if err != nil {
 		t.Fatal(err)

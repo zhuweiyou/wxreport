@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/chromedp/cdproto/page"
@@ -61,7 +62,7 @@ func pageURLFor(opts Options) (string, func(), error) {
 		if err != nil {
 			return "", func() {}, fmt.Errorf("解析报告路径: %w", err)
 		}
-		return (&url.URL{Scheme: "file", Path: abs}).String(), func() {}, nil
+		return fileURL(abs), func() {}, nil
 	}
 	tmp, err := os.CreateTemp("", "wxreport-*.html")
 	if err != nil {
@@ -77,7 +78,19 @@ func pageURLFor(opts Options) (string, func(), error) {
 		_ = os.Remove(name)
 		return "", func() {}, fmt.Errorf("关闭临时 HTML: %w", err)
 	}
-	return (&url.URL{Scheme: "file", Path: name}).String(), func() { _ = os.Remove(name) }, nil
+	return fileURL(name), func() { _ = os.Remove(name) }, nil
+}
+
+// fileURL 把本地路径转成 Chrome 可接受的 file:// URL。
+// Windows 盘符路径必须转成 /C:/...，否则会生成无法解析的 file://C:%5C...
+func fileURL(path string) string {
+	if runtime.GOOS == "windows" {
+		path = filepath.ToSlash(path)
+		if !strings.HasPrefix(path, "/") {
+			path = "/" + path
+		}
+	}
+	return (&url.URL{Scheme: "file", Path: path}).String()
 }
 
 // Capture 把自包含 HTML 截成整页 PNG。
