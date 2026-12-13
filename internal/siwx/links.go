@@ -47,7 +47,7 @@ func cleanTitleText(text string) string {
 	}
 	text = urlPattern.ReplaceAllString(text, " ")
 	text = strings.Join(strings.Fields(text), " ")
-	text = strings.Trim(text, " -—:|:：")
+	text = strings.Trim(text, " -—|:：")
 	const maxRunes = 60
 	if runes := []rune(text); len(runes) > maxRunes {
 		text = string(runes[:maxRunes])
