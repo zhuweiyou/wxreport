@@ -97,7 +97,7 @@ func Export(account, chat string, start, end int64, out string) (ExportStats, er
 			Text:   strings.TrimSpace(message.Text),
 			Link:   link,
 		}
-		if item.Text == "" && link != "" {
+		if link != "" {
 			item.LinkTitle = resourceTitle(message, card)
 		}
 		exported = append(exported, item)

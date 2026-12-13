@@ -24,10 +24,44 @@ func decodeLink(raw json.RawMessage) linkCard {
 	return card
 }
 
+var senderPrefixPattern = regexp.MustCompile(`^[^\s:：]{1,40}[:：]\s*`)
+var bracketTitlePattern = regexp.MustCompile(`【([^】]{1,80})】`)
+
+// cleanTitleText 去掉发送者前缀、[链接] 标记和 URL，压缩空白并限长。
+func cleanTitleText(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return ""
+	}
+	if !strings.HasPrefix(strings.ToLower(text), "http") {
+		if loc := senderPrefixPattern.FindStringIndex(text); loc != nil && loc[0] == 0 && loc[1] < len(text) {
+			text = strings.TrimSpace(text[loc[1]:])
+		}
+	}
+	text = strings.TrimSpace(strings.TrimPrefix(text, "[链接]"))
+	// 分享文案常见「…看看【标题】…」，优先取书名号内标题
+	if match := bracketTitlePattern.FindStringSubmatch(text); len(match) == 2 {
+		if inner := strings.TrimSpace(match[1]); inner != "" {
+			text = inner
+		}
+	}
+	text = urlPattern.ReplaceAllString(text, " ")
+	text = strings.Join(strings.Fields(text), " ")
+	text = strings.Trim(text, " -—:|:：")
+	const maxRunes = 60
+	if runes := []rune(text); len(runes) > maxRunes {
+		text = string(runes[:maxRunes])
+	}
+	return strings.TrimSpace(text)
+}
+
 func resourceTitle(message chatMessage, card linkCard) string {
 	title := strings.TrimSpace(card.Title)
 	if title == "" {
-		title = strings.TrimSpace(strings.TrimPrefix(message.Text, "[链接]"))
+		title = cleanTitleText(message.Text)
+	}
+	if title == "" {
+		title = cleanTitleText(card.Desc)
 	}
 	if title == "" && len(message.Channels) > 0 && string(message.Channels) != "null" {
 		var value any
