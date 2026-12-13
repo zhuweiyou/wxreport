@@ -167,6 +167,7 @@ func TestApplyWarnsOnDuplicateAssignment(t *testing.T) {
 		t.Fatalf("BuildPlan: %v", err)
 	}
 	update := &Update{
+		Updates: []TopicUpdate{{ID: "t1", Title: "话题", Summary: "新摘要"}},
 		Assignments: []Assignment{
 			{MID: "m1", TopicID: "t1"},
 			{MID: "m2", TopicID: "t1"},
@@ -215,51 +216,67 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 }
 
-func TestApplyMergesResourcesByURL(t *testing.T) {
+func TestApplyRebuildsResourcesFromWindow(t *testing.T) {
 	st := &State{
 		Version:   Version,
 		WindowEnd: 1000,
 		Topics: []Topic{{
 			ID:         "t1",
 			Title:      "标题",
-			Summary:    "摘要",
+			Summary:    "旧摘要 [[res:1]]",
 			MessageIDs: []string{"m1"},
 			Resources: []Resource{
-				{Title: "旧A", URL: "https://example.com/a"},
-				{Title: "旧B", URL: "https://example.com/b"},
+				{Title: "历史A", URL: "https://example.com/old"},
 			},
 		}},
 	}
-	export := testExport(testMessage(1, "m1", 500, "甲", "a"))
+	link1 := testMessage(1, "m1", 500, "甲", "看这个")
+	link1.Kind = "link"
+	link1.Link = "https://example.com/b"
+	link1.LinkTitle = "新B"
+	link2 := testMessage(2, "m2", 600, "乙", "还有")
+	link2.Kind = "link"
+	link2.Link = "https://example.com/c"
+	link2.LinkTitle = "新C"
+	link1dup := testMessage(3, "m3", 700, "丙", "重复")
+	link1dup.Kind = "link"
+	link1dup.Link = "https://example.com/b"
+	link1dup.LinkTitle = "新B重复"
+
+	export := testExport(link1, link2, link1dup)
 	plan, err := BuildPlan(st, export, 6, "")
 	if err != nil {
 		t.Fatalf("BuildPlan: %v", err)
 	}
-	update := &Update{
-		Updates: []TopicUpdate{{
-			ID:         "t1",
-			Title:      "标题",
-			Commentary: "点评",
-			Summary:    "摘要[[res:1]][[res:2]]",
-			Resources: []Resource{
-				{Title: "新B", URL: "https://example.com/b"},
-				{Title: "新C", URL: "https://example.com/c"},
-			},
-		}},
+	// plan 里的话题资源只能来自本窗口消息（此刻话题仅含 m1 的链接）
+	if len(plan.Topics) != 1 || len(plan.Topics[0].Resources) != 1 || plan.Topics[0].Resources[0].URL != "https://example.com/b" {
+		t.Fatalf("plan resources = %+v", plan.Topics)
 	}
+	update := &Update{Updates: []TopicUpdate{{
+		ID: "t1", Title: "标题", Commentary: "点评",
+		Summary: "摘要[[res:1]][[res:2]]",
+		// 模型可能带上历史资源，必须被窗口过滤掉
+		Resources: []Resource{
+			{Title: "新B", URL: "https://example.com/b"},
+			{Title: "历史A", URL: "https://example.com/old"},
+			{Title: "新C", URL: "https://example.com/c"},
+		},
+	}}}
+	// m2 归入 t1
+	update.Assignments = []Assignment{{MID: "m2", TopicID: "t1"}, {MID: "m3", TopicID: "t1"}}
 	next, _, err := Apply(st, plan, update, export)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	resources := next.Topics[0].Resources
-	if len(resources) != 3 {
-		t.Fatalf("resources = %+v", resources)
+	if len(resources) != 2 {
+		t.Fatalf("resources = %+v, want 2 (历史资源必须丢弃)", resources)
 	}
-	if resources[0].Title != "新B" || resources[1].Title != "新C" || resources[2].Title != "旧A" {
-		t.Errorf("resources order = %+v", resources)
+	if resources[0].Title != "新B" || resources[0].URL != "https://example.com/b" {
+		t.Errorf("resources[0] = %+v", resources[0])
 	}
-	if resources[0].URL != "https://example.com/b" {
-		t.Errorf("dedupe failed: %+v", resources)
+	if resources[1].Title != "新C" || resources[1].URL != "https://example.com/c" {
+		t.Errorf("resources[1] = %+v", resources[1])
 	}
 }
 
@@ -280,7 +297,7 @@ func TestApplyEvictsTopicsWithNoMessagesInWindow(t *testing.T) {
 	if len(plan.Topics) != 1 || plan.Topics[0].ID != "keep" {
 		t.Errorf("plan topics should omit fully expired topic: %+v", plan.Topics)
 	}
-	next, _, err := Apply(st, plan, &Update{}, export)
+	next, _, err := Apply(st, plan, &Update{Updates: []TopicUpdate{{ID: "keep", Title: "仍然活跃", Summary: "新摘要"}}}, export)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}

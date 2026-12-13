@@ -310,24 +310,23 @@ func BuildPlan(st *State, export *rank.Export, tailHours int, chatName string) (
 			continue
 		}
 
+		// 所有活跃话题都带上窗口内消息，供模型按本窗口重写摘要和资源。
+		sort.SliceStable(activeMessages, func(i, j int) bool {
+			if activeMessages[i].TS == activeMessages[j].TS {
+				return activeMessages[i].Index < activeMessages[j].Index
+			}
+			return activeMessages[i].TS < activeMessages[j].TS
+		})
 		truncated := false
-		if expired > 0 {
-			sort.SliceStable(activeMessages, func(i, j int) bool {
-				if activeMessages[i].TS == activeMessages[j].TS {
-					return activeMessages[i].Index < activeMessages[j].Index
-				}
-				return activeMessages[i].TS < activeMessages[j].TS
+		if len(activeMessages) > maxActiveMessagesPerTopic {
+			activeMessages = activeMessages[len(activeMessages)-maxActiveMessagesPerTopic:]
+			truncated = true
+		}
+		for _, message := range activeMessages {
+			plan.ActiveMessages = append(plan.ActiveMessages, PlanActiveMessage{
+				TopicID:     topic.ID,
+				PlanMessage: planMessage(message),
 			})
-			if len(activeMessages) > maxActiveMessagesPerTopic {
-				activeMessages = activeMessages[len(activeMessages)-maxActiveMessagesPerTopic:]
-				truncated = true
-			}
-			for _, message := range activeMessages {
-				plan.ActiveMessages = append(plan.ActiveMessages, PlanActiveMessage{
-					TopicID:     topic.ID,
-					PlanMessage: planMessage(message),
-				})
-			}
 		}
 
 		plan.Topics = append(plan.Topics, PlanTopic{
@@ -335,7 +334,7 @@ func BuildPlan(st *State, export *rank.Export, tailHours int, chatName string) (
 			Title:           topic.Title,
 			Commentary:      topic.Commentary,
 			Summary:         topic.Summary,
-			Resources:       topic.Resources,
+			Resources:       deriveResourcesFromMessages(activeMessages),
 			Active:          active,
 			Expired:         expired,
 			Participants:    len(senders),
@@ -423,6 +422,18 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 	for i := range next.Topics {
 		topicIndex[next.Topics[i].ID] = i
 	}
+	updated := make(map[string]bool, len(update.Updates))
+	newTopicIDs := make(map[string]bool, len(update.NewTopics))
+	windowURLs := make(map[string]bool, len(export.Messages))
+	for _, message := range export.Messages {
+		if url := strings.TrimSpace(message.Link); url != "" {
+			windowURLs[url] = true
+		}
+	}
+	planTopicIDs := make(map[string]bool, len(plan.Topics))
+	for _, pt := range plan.Topics {
+		planTopicIDs[pt.ID] = true
+	}
 
 	var warnings []string
 	for _, updateTopic := range update.Updates {
@@ -436,9 +447,8 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 		next.Topics[index].Title = updateTopic.Title
 		next.Topics[index].Commentary = updateTopic.Commentary
 		next.Topics[index].Summary = updateTopic.Summary
-		// 更新里的资源排在最前，保证摘要里的 [[res:n]] 序号不变；
-		// 上一轮已有、但这次没重复列出的资源追加在后面，避免资源丢失。
-		next.Topics[index].Resources = mergeResources(updateTopic.Resources, next.Topics[index].Resources)
+		next.Topics[index].Resources = filterResourcesToWindow(updateTopic.Resources, windowURLs)
+		updated[updateTopic.ID] = true
 	}
 
 	for _, id := range update.Drop {
@@ -507,13 +517,14 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 		if newTopic.TempID != "" {
 			tempToID[newTopic.TempID] = id
 		}
+		newTopicIDs[id] = true
 		next.Topics = append(next.Topics, Topic{
 			ID:         id,
 			Title:      newTopic.Title,
 			Commentary: newTopic.Commentary,
 			Summary:    newTopic.Summary,
 			MessageIDs: mids,
-			Resources:  mergeResources(newTopic.Resources, nil),
+			Resources:  filterResourcesToWindow(newTopic.Resources, windowURLs),
 		})
 		topicIndex[id] = len(next.Topics) - 1
 		// assigned 里先把临时 ID 改成正式 ID
@@ -561,9 +572,21 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 
 	keptTopics := next.Topics[:0]
 	for _, topic := range next.Topics {
-		if len(topic.MessageIDs) > 0 {
-			keptTopics = append(keptTopics, topic)
+		if len(topic.MessageIDs) == 0 {
+			continue
 		}
+		// 只有本轮计划内、且本轮已重写摘要的话题才保留；
+		// 资源严格按本窗口该话题的消息重建，不保留历史资源。
+		existing := planTopicIDs[topic.ID]
+		if existing && !updated[topic.ID] {
+			warnings = append(warnings, fmt.Sprintf("话题 %s 本轮未重写摘要，已丢弃", topic.ID))
+			continue
+		}
+		if !existing && !newTopicIDs[topic.ID] {
+			warnings = append(warnings, fmt.Sprintf("话题 %s 不在本轮窗口内，已丢弃", topic.ID))
+			continue
+		}
+		keptTopics = append(keptTopics, topic)
 	}
 	next.Topics = keptTopics
 
@@ -587,29 +610,46 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 	return next, warnings, nil
 }
 
-// mergeResources 按 URL 去重并累加资源；primary 的顺序保持不变，
-// 这样模型摘要里的 [[res:n]] 不会被旧资源挤乱。
-func mergeResources(primary, existing []Resource) []Resource {
+// deriveResourcesFromMessages 从窗口内消息按时间顺序提取资源，URL 去重。
+func deriveResourcesFromMessages(messages []rank.Message) []Resource {
 	seen := make(map[string]bool)
-	merged := make([]Resource, 0, len(primary)+len(existing))
-	add := func(resource Resource) {
-		url := strings.TrimSpace(resource.URL)
-		if url == "" {
-			return
-		}
-		if seen[url] {
-			return
+	out := make([]Resource, 0, len(messages))
+	for _, message := range messages {
+		url := strings.TrimSpace(message.Link)
+		if url == "" || seen[url] {
+			continue
 		}
 		seen[url] = true
-		merged = append(merged, resource)
+		title := strings.TrimSpace(message.LinkTitle)
+		if title == "" {
+			title = "资源"
+		}
+		out = append(out, Resource{Title: title, URL: url})
 	}
-	for _, resource := range primary {
-		add(resource)
+	return out
+}
+
+// filterResourcesToWindow 只保留 URL 在本轮窗口消息里出现过的资源，保持模型给出的顺序，
+// 这样摘要中的 [[res:n]] 序号与资源列表一致；历史资源一律丢弃。
+func filterResourcesToWindow(resources []Resource, windowURLs map[string]bool) []Resource {
+	if len(resources) == 0 {
+		return nil
 	}
-	for _, resource := range existing {
-		add(resource)
+	out := make([]Resource, 0, len(resources))
+	seen := make(map[string]bool, len(resources))
+	for _, resource := range resources {
+		url := strings.TrimSpace(resource.URL)
+		if url == "" || seen[url] || !windowURLs[url] {
+			continue
+		}
+		seen[url] = true
+		title := strings.TrimSpace(resource.Title)
+		if title == "" {
+			title = "资源"
+		}
+		out = append(out, Resource{Title: title, URL: url})
 	}
-	return merged
+	return out
 }
 
 func planMessage(message rank.Message) PlanMessage {
