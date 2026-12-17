@@ -269,7 +269,7 @@ func BuildPlan(st *State, export *rank.Export, tailHours int, chatName string) (
 		}
 	}
 
-	bootstrap := st.WindowEnd == 0
+	bootstrap := st.WindowEnd == 0 || len(st.Topics) == 0
 	plan := &Plan{
 		Chat:              st.Chat,
 		ChatName:          chatName,
@@ -579,8 +579,7 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 		// 资源严格按本窗口该话题的消息重建，不保留历史资源。
 		existing := planTopicIDs[topic.ID]
 		if existing && !updated[topic.ID] {
-			warnings = append(warnings, fmt.Sprintf("话题 %s 本轮未重写摘要，已丢弃", topic.ID))
-			continue
+			return nil, nil, fmt.Errorf("话题 %s 本轮未重写摘要，拒绝应用本轮差异", topic.ID)
 		}
 		if !existing && !newTopicIDs[topic.ID] {
 			warnings = append(warnings, fmt.Sprintf("话题 %s 不在本轮窗口内，已丢弃", topic.ID))
@@ -589,6 +588,9 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 		keptTopics = append(keptTopics, topic)
 	}
 	next.Topics = keptTopics
+	if len(plan.Topics) > 0 && len(next.Topics) == 0 {
+		return nil, nil, fmt.Errorf("本轮所有话题都被丢弃，拒绝写入空状态")
+	}
 
 	if len(next.Topics) > maxTopics {
 		sort.SliceStable(next.Topics, func(i, j int) bool {

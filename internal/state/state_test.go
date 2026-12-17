@@ -84,6 +84,18 @@ func TestBuildPlanBootstrap(t *testing.T) {
 	}
 }
 
+func TestBuildPlanBootstrapsWhenTopicsEmpty(t *testing.T) {
+	st := &State{Version: Version, WindowEnd: 5000}
+	export := testExport(testMessage(1, "m1", 1000, "甲", "a"))
+	plan, err := BuildPlan(st, export, 6, "")
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if !plan.Bootstrap || len(plan.NewMessages) != 1 {
+		t.Errorf("empty state should bootstrap: %+v", plan)
+	}
+}
+
 func TestApplyUpdatesNewTopicsAndExpiry(t *testing.T) {
 	st := &State{
 		Version:   Version,
@@ -384,5 +396,18 @@ func TestApplyRejectsUnknownTopicUpdate(t *testing.T) {
 	_, _, err = Apply(st, plan, &Update{Updates: []TopicUpdate{{ID: "missing", Title: "x", Summary: "y"}}}, export)
 	if err == nil {
 		t.Fatal("expected error for unknown topic update")
+	}
+}
+
+func TestApplyRejectsMissingTopicUpdate(t *testing.T) {
+	st := &State{Version: Version, WindowEnd: 1000, Topics: []Topic{{ID: "t1", MessageIDs: []string{"m1"}, Title: "a", Summary: "b"}}}
+	export := testExport(testMessage(1, "m1", 500, "甲", "a"))
+	plan, err := BuildPlan(st, export, 6, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = Apply(st, plan, &Update{}, export)
+	if err == nil || !strings.Contains(err.Error(), "未重写摘要") {
+		t.Fatalf("err = %v, want missing-update error (must not silently drop topic)", err)
 	}
 }

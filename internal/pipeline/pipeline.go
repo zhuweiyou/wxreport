@@ -147,9 +147,6 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 	for _, warning := range warnings {
 		_, _ = fmt.Fprintln(stdout, "警告:", warning)
 	}
-	if err := reportstate.Save(statePath, next); err != nil {
-		return Result{}, fmt.Errorf("保存状态: %w", err)
-	}
 
 	_, _ = fmt.Fprintln(stdout, "== 生成报告 ==")
 	rep, warnings, err := report.Build(next, export, report.Options{
@@ -165,6 +162,10 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 	}
 	for _, warning := range warnings {
 		_, _ = fmt.Fprintln(stdout, "警告:", warning)
+	}
+	// 报告构建成功后才提交状态，避免 report.Build 失败时把坏状态写进 topics.json。
+	if err := reportstate.Save(statePath, next); err != nil {
+		return Result{}, fmt.Errorf("保存状态: %w", err)
 	}
 	endTime := time.Unix(end, 0)
 	if opts.Location != nil {
