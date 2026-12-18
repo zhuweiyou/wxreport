@@ -292,6 +292,53 @@ func TestApplyRebuildsResourcesFromWindow(t *testing.T) {
 	}
 }
 
+func TestApplyFallsBackToPlanResourcesWhenUpdateOmitsThem(t *testing.T) {
+	st := &State{
+		Version:   Version,
+		WindowEnd: 1000,
+		Topics: []Topic{{
+			ID:         "t1",
+			Title:      "标题",
+			Summary:    "旧摘要",
+			MessageIDs: []string{"m1"},
+		}},
+	}
+	link := testMessage(1, "m1", 500, "甲", "看这个")
+	link.Kind = "link"
+	link.Link = "https://example.com/b"
+	link.LinkTitle = "新B"
+	export := testExport(link)
+	plan, err := BuildPlan(st, export, 6, "")
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	update := &Update{Updates: []TopicUpdate{{
+		ID: "t1", Title: "标题", Commentary: "点评", Summary: "摘要没有写引用",
+	}}}
+	next, _, err := Apply(st, plan, update, export)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(next.Topics[0].Resources) != 1 || next.Topics[0].Resources[0].URL != "https://example.com/b" {
+		t.Fatalf("resources = %+v, want plan resource fallback", next.Topics[0].Resources)
+	}
+}
+
+func TestDeriveResourcesExcludesWechatRedPacket(t *testing.T) {
+	red := testMessage(1, "m1", 500, "甲", "[红包] 微信红包")
+	red.Kind = "link"
+	red.Link = "https://wxapp.tenpay.com/mmpayhb/wxhb_personalreceive?sendid=1&sign=x"
+	red.LinkTitle = "微信红包"
+	normal := testMessage(2, "m2", 600, "乙", "看文章")
+	normal.Kind = "link"
+	normal.Link = "https://mp.weixin.qq.com/s?__biz=1"
+	normal.LinkTitle = "文章"
+	got := deriveResourcesFromMessages([]rank.Message{red, normal})
+	if len(got) != 1 || got[0].URL != "https://mp.weixin.qq.com/s?__biz=1" {
+		t.Fatalf("resources = %+v, want only normal link", got)
+	}
+}
+
 func TestApplyEvictsTopicsWithNoMessagesInWindow(t *testing.T) {
 	st := &State{
 		Version:   Version,

@@ -20,7 +20,7 @@ func FetchChatName(account, chat string) (string, error) {
 		return "", fmt.Errorf("非法群 ID: %s", chat)
 	}
 
-	baseURL := strings.TrimRight(envOr("SIWX_BASE_URL", defaultBaseURL), "/")
+	baseURL := BaseURL()
 	client := &http.Client{Timeout: 15 * time.Second}
 	var overview overviewResponse
 	if err := getJSON(client, baseURL+"/api/settings/overview", &overview); err != nil {

@@ -20,7 +20,7 @@ builds:
 archives:
   - format: zip
     files:
-      - .env.example
+      - config.example.toml
 
 # checksum
 checksum:

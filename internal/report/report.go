@@ -184,6 +184,10 @@ func Build(st *reportstate.State, export *rank.Export, opts Options) (Report, []
 		}
 		segments, segWarnings := parseSummary(source.Summary, source.Resources, number)
 		warnings = append(warnings, segWarnings...)
+		// 摘要没写 [[res:n]] 时，state 里已有的资源仍要进全局资源列表。
+		for _, resource := range source.Resources {
+			number(resource)
+		}
 
 		topic := Topic{
 			Rank:         i + 1,

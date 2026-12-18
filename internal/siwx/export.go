@@ -44,7 +44,7 @@ var ignoredKinds = map[string]bool{
 // Export 导出 [start, end] 窗口内的消息为 JSON 文件。
 // 昵称优先群昵称，其次 contact.nick_name（微信昵称），绝不使用备注名。
 func Export(account, chat string, start, end int64, out string) (ExportStats, error) {
-	baseURL := strings.TrimRight(envOr("SIWX_BASE_URL", defaultBaseURL), "/")
+	baseURL := BaseURL()
 	client := &http.Client{Timeout: 60 * time.Second}
 
 	messages, err := fetchChatSince(client, baseURL, account, chat, start)
@@ -83,10 +83,12 @@ func Export(account, chat string, start, end int64, out string) (ExportStats, er
 		card := decodeLink(message.Link)
 		link := ""
 		for _, raw := range messageURLs(message, card) {
-			if cleaned := cleanURL(raw); cleaned != "" {
-				link = cleaned
-				break
+			cleaned := cleanURL(raw)
+			if cleaned == "" || isExcludedResourceURL(cleaned) {
+				continue
 			}
+			link = cleaned
+			break
 		}
 		item := ExportMessage{
 			MID:    chatMessageKey(message),

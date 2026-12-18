@@ -10,7 +10,7 @@ import (
 	momentstheme "wxreport/internal/report/themes/moments"
 )
 
-// Default 是没有配置 WXREPORT_THEME 时使用的主题。
+// Default 是没有配置 [report].theme 时使用的主题。
 const Default = "moments"
 
 var registry = map[string]theme.Theme{}

@@ -164,3 +164,14 @@ func urlHost(raw string) string {
 	}
 	return parsed.Host
 }
+
+// isExcludedResourceURL 判断 URL 是否属于不应进入资源列表的系统消息（当前：微信红包）。
+func isExcludedResourceURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	path := strings.ToLower(parsed.Path)
+	return host == "wxapp.tenpay.com" && strings.HasPrefix(path, "/mmpayhb/wxhb_personalreceive")
+}

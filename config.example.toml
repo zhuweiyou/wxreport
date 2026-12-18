@@ -1,0 +1,39 @@
+# wxreport 配置示例。复制为 config.toml 后填写本机私有配置。
+# config.toml 已被 .gitignore 忽略，不会进入仓库。
+
+[siwx]
+# 微信账号 wxid（stories-in-wx 里的账号），必填
+account = "wxid_xxxxxxxxxxxx"
+# 群 username 与群名（群名留空时自动从 contact 库读取）
+chat = "12345678901@chatroom"
+chat_name = "示例群"
+# SIWX 本地接口地址，默认 http://127.0.0.1:8787
+base_url = "http://127.0.0.1:8787"
+# 可选：SIWX 未返回解密输出目录时的兜底路径
+output_root = ""
+
+[openai]
+# OpenAI 兼容接口地址；留空使用 OpenAI 官方地址
+base_url = "https://api.openai.com/v1"
+api_key = "sk-xxxxxxxx"
+model = "gpt-6"
+
+[report]
+# 时区（daemon 计划与报告时间）；不填或读取失败时使用 UTC+8
+timezone = "Asia/Shanghai"
+# 6 段 cron：秒 分 时 日 月 周
+cron = "0 0 0,4,8,12,16,20 * * *"
+# 是否输出每话题参与者名单
+participants = true
+# 是否压缩长图（本地 256 色量化，失败或压不小就保留原图）
+compress = true
+# 长图顶部标题；留空使用报告标题（即「群名」24 小时话题 TOP10）
+title = ""
+# 报告主题：moments（朋友圈，默认）/ minimal（简约）
+theme = "moments"
+# 可选：Chrome/Chromium 路径，留空自动查找
+chrome_path = ""
+
+[avatar_fallbacks]
+# wxid -> 本地头像图片路径的映射（相对路径按 config.toml 所在目录解析）
+# wxid_xxxxxxxxxxxx = "data/avatar-fallbacks/wxid_xxxxxxxxxxxx.jpg"

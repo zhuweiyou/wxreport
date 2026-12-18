@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
@@ -31,7 +30,7 @@ type jobStatus struct {
 // Refresh 触发一次 auto 解密任务，并等待完成。
 // 该服务不会自动解密最新写入的 DB，所以每次查询前都要调用。
 func Refresh(account string) error {
-	baseURL := strings.TrimRight(envOr("SIWX_BASE_URL", defaultBaseURL), "/")
+	baseURL := BaseURL()
 	client := &http.Client{Timeout: 30 * time.Second}
 
 	var status statusResponse
@@ -111,11 +110,4 @@ func getJSON(client *http.Client, url string, target any) error {
 		return fmt.Errorf("HTTP %d %s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return json.NewDecoder(response.Body).Decode(target)
-}
-
-func envOr(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
 }

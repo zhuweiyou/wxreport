@@ -5,14 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 )
-
-// BaseURL 返回 SIWX 本地接口地址（可用 SIWX_BASE_URL 覆盖）。
-func BaseURL() string {
-	return strings.TrimRight(envOr("SIWX_BASE_URL", defaultBaseURL), "/")
-}
 
 // FetchAvatar 通过本地 SIWX 接口获取成员头像原始字节（JPEG/PNG）。
 func FetchAvatar(account, wxid string) ([]byte, error) {

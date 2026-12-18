@@ -12,8 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/joho/godotenv"
-
+	"wxreport/internal/config"
 	"wxreport/internal/rank"
 	"wxreport/internal/shot"
 	"wxreport/internal/siwx"
@@ -46,11 +45,13 @@ func TestRealPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	avatarBaseURL := previewValue("SIWX_BASE_URL")
+	previewCfg := previewConfig()
+	avatarBaseURL := previewCfg.SIWX.BaseURL
 	if avatarBaseURL == "" {
 		avatarBaseURL = "http://127.0.0.1:8787"
 	}
-	account := previewValue("SIWX_ACCOUNT")
+	siwx.Configure(avatarBaseURL, previewCfg.SIWX.OutputRoot)
+	account := previewCfg.SIWX.Account
 	rep, warnings, err := Build(&st, &export, Options{
 		Top:            10,
 		Location:       time.FixedZone("UTC+8", 8*3600),
@@ -103,11 +104,13 @@ func TestRealShot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	avatarBaseURL := previewValue("SIWX_BASE_URL")
+	previewCfg := previewConfig()
+	avatarBaseURL := previewCfg.SIWX.BaseURL
 	if avatarBaseURL == "" {
 		avatarBaseURL = "http://127.0.0.1:8787"
 	}
-	account := previewValue("SIWX_ACCOUNT")
+	siwx.Configure(avatarBaseURL, previewCfg.SIWX.OutputRoot)
+	account := previewCfg.SIWX.Account
 	rep, _, err := Build(&st, &export, Options{
 		Top:            10,
 		Location:       time.FixedZone("UTC+8", 8*3600),
@@ -151,16 +154,13 @@ func previewTheme() string {
 	return name
 }
 
-// previewValue 优先读环境变量，其次读项目根目录的 .env。
-func previewValue(key string) string {
-	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
-		return value
-	}
-	values, err := godotenv.Read(filepath.Join("..", "..", ".env"))
+// previewConfig 读项目根目录 config.toml（预览测试用）。
+func previewConfig() config.Config {
+	cfg, err := config.Load(filepath.Join("..", ".."))
 	if err != nil {
-		return ""
+		return config.Default()
 	}
-	return strings.TrimSpace(values[key])
+	return cfg
 }
 
 // attachPreviewAvatars 模仿 pipeline 的头像内嵌步骤，让调试截图使用真实头像。

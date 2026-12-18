@@ -133,6 +133,42 @@ func TestBuildNoParticipants(t *testing.T) {
 	}
 }
 
+func TestBuildIncludesResourcesWhenSummaryHasNoRef(t *testing.T) {
+	st := &reportstate.State{
+		Version:  reportstate.Version,
+		ChatName: "测试群",
+		Topics: []reportstate.Topic{{
+			ID:         "t1",
+			Title:      "话题一",
+			Summary:    "`甲` 说了几句。",
+			MessageIDs: []string{"m1"},
+			Resources: []reportstate.Resource{
+				{Title: "资源一", URL: "https://example.com/a"},
+				{Title: "资源二", URL: "https://example.com/b"},
+			},
+		}},
+	}
+	export := testExport(testMessage(1, "m1", 1000, "甲", "a"))
+
+	rep, _, err := Build(st, export, Options{ChatName: "测试群", Top: 10})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if len(rep.Resources) != 2 {
+		t.Fatalf("resources = %d, want 2（摘要没写 [[res:n]] 也要列出）", len(rep.Resources))
+	}
+	for i, resource := range rep.Resources {
+		if resource.Index != i+1 {
+			t.Errorf("resource[%d].Index = %d", i, resource.Index)
+		}
+	}
+	for _, segment := range rep.Topics[0].Segments {
+		if segment.Kind == "resource" {
+			t.Errorf("unexpected resource segment: %+v", segment)
+		}
+	}
+}
+
 func TestBuildDeduplicatesResourcesAndHasNoLimit(t *testing.T) {
 	resources := make([]reportstate.Resource, 0, 12)
 	markers := make([]string, 0, 12)

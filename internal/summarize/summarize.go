@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/openai/openai-go"
@@ -20,6 +21,8 @@ var systemPrompt string
 
 const maxAttempts = 3
 
+var resourceRefPattern = regexp.MustCompile(`\[\[res:(\d+)\]\]`)
+
 // Config 是 OpenAI 兼容接口的配置。
 type Config struct {
 	BaseURL string
@@ -27,22 +30,22 @@ type Config struct {
 	Model   string
 }
 
-// ConfigFromEnv 读取 OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL。
-func ConfigFromEnv(getenv func(string) string) (Config, error) {
+// ConfigFromValues 用 config.toml 的 [openai] 字段构造总结客户端配置。
+func ConfigFromValues(baseURL, apiKey, model string) (Config, error) {
 	cfg := Config{
-		BaseURL: strings.TrimSpace(getenv("OPENAI_BASE_URL")),
-		APIKey:  strings.TrimSpace(getenv("OPENAI_API_KEY")),
-		Model:   strings.TrimSpace(getenv("OPENAI_MODEL")),
+		BaseURL: strings.TrimSpace(baseURL),
+		APIKey:  strings.TrimSpace(apiKey),
+		Model:   strings.TrimSpace(model),
 	}
 	var missing []string
 	if cfg.APIKey == "" {
-		missing = append(missing, "OPENAI_API_KEY")
+		missing = append(missing, "openai.api_key")
 	}
 	if cfg.Model == "" {
-		missing = append(missing, "OPENAI_MODEL")
+		missing = append(missing, "openai.model")
 	}
 	if len(missing) > 0 {
-		return Config{}, fmt.Errorf("缺少 %s；请设置环境变量或写入 .env", strings.Join(missing, " / "))
+		return Config{}, fmt.Errorf("缺少 %s；请在 config.toml 的 [openai] 中设置", strings.Join(missing, " / "))
 	}
 	return cfg, nil
 }
@@ -96,6 +99,7 @@ func (c *Client) Summarize(ctx context.Context, plan *reportstate.Plan) (*report
 		content := resp.Choices[0].Message.Content
 		update, parseErr := parseUpdate(content)
 		if parseErr == nil {
+			normalizeMissingResourceRefs(plan, update)
 			return update, nil
 		}
 		lastErr = parseErr
@@ -105,6 +109,42 @@ func (c *Client) Summarize(ctx context.Context, plan *reportstate.Plan) (*report
 		)
 	}
 	return nil, fmt.Errorf("模型输出解析失败（已尝试 %d 次）: %w", maxAttempts, lastErr)
+}
+
+// normalizeMissingResourceRefs 给「有 resources 但摘要没写 [[res:n]]」的
+// 话题补上引用，避免模型漏写引用导致报告整段资源列表消失。
+func normalizeMissingResourceRefs(plan *reportstate.Plan, update *reportstate.Update) {
+	planResources := make(map[string][]reportstate.Resource)
+	if plan != nil {
+		for _, topic := range plan.Topics {
+			planResources[topic.ID] = topic.Resources
+		}
+	}
+	for i := range update.Updates {
+		u := &update.Updates[i]
+		if len(u.Resources) == 0 {
+			if resources, ok := planResources[u.ID]; ok {
+				u.Resources = resources
+			}
+		}
+		normalizeSummaryResourceRefs(&u.Summary, u.Resources)
+	}
+	for i := range update.NewTopics {
+		n := &update.NewTopics[i]
+		normalizeSummaryResourceRefs(&n.Summary, n.Resources)
+	}
+}
+
+func normalizeSummaryResourceRefs(summary *string, resources []reportstate.Resource) {
+	if len(resources) == 0 || resourceRefPattern.MatchString(*summary) {
+		return
+	}
+	var builder strings.Builder
+	builder.WriteString(strings.TrimSpace(*summary))
+	for i := range resources {
+		_, _ = fmt.Fprintf(&builder, " [[res:%d]]", i+1)
+	}
+	*summary = builder.String()
 }
 
 // parseUpdate 容忍 Markdown 代码块和前后说明文字，只提取 JSON 对象。

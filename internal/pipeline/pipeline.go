@@ -38,6 +38,10 @@ type Options struct {
 	Location       *time.Location
 	// AvatarBaseURL 非空时为每个话题生成并内嵌消息最多者的头像。
 	AvatarBaseURL string
+	// AvatarFallbacks 是 wxid -> 本地头像路径的兜底映射（来自 config.toml）。
+	AvatarFallbacks map[string]string
+	// ChromePath 是 Chrome/Chromium 可执行文件路径；空则自动查找。
+	ChromePath string
 }
 
 // Result 是一次运行的产物摘要。
@@ -65,10 +69,10 @@ func Run(ctx context.Context, opts Options, steps Steps, stdout io.Writer) (Resu
 		return Result{}, errors.New("root 不能为空")
 	}
 	if opts.Account == "" {
-		return Result{}, errors.New("缺少账号：请设置 SIWX_ACCOUNT，或写入 .env")
+		return Result{}, errors.New("缺少账号：请在 config.toml 的 [siwx].account 中设置")
 	}
 	if opts.Chat == "" {
-		return Result{}, errors.New("缺少群：请设置 SIWX_CHAT，或传 --chat")
+		return Result{}, errors.New("缺少群：请在 config.toml 的 [siwx].chat 中设置")
 	}
 	if steps == nil {
 		return Result{}, errors.New("steps 不能为空")
@@ -228,10 +232,11 @@ func render(
 		return Result{}, fmt.Errorf("写报告 HTML: %w", err)
 	}
 	shotResult, err := steps.Shot(ctx, shot.Options{
-		HTMLPath: htmlPath,
-		Slug:     slug,
-		Width:    htmlResult.Width,
-		Scale:    shot.DefaultScale,
+		HTMLPath:   htmlPath,
+		Slug:       slug,
+		Width:      htmlResult.Width,
+		Scale:      shot.DefaultScale,
+		ChromePath: opts.ChromePath,
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("shot: %w", err)
@@ -272,6 +277,7 @@ func fillAvatars(rep *report.Report, opts Options) {
 	if opts.AvatarBaseURL == "" {
 		return
 	}
+	fallbacks := opts.AvatarFallbacks
 	cache := make(map[string]string)
 	fetch := func(wxid string) string {
 		if wxid == "" {
@@ -282,8 +288,12 @@ func fillAvatars(rep *report.Report, opts Options) {
 		}
 		data, err := siwx.FetchAvatar(opts.Account, wxid)
 		if err != nil {
-			cache[wxid] = ""
-			return ""
+			if fallback, ok := loadAvatarFallback(fallbacks, opts.Root, wxid); ok {
+				data = fallback
+			} else {
+				cache[wxid] = ""
+				return ""
+			}
 		}
 		uri := "data:" + imageMIME(data) + ";base64," + base64.StdEncoding.EncodeToString(data)
 		cache[wxid] = uri
@@ -297,6 +307,21 @@ func fillAvatars(rep *report.Report, opts Options) {
 			participant.AvatarData = fetch(participant.AvatarWxid)
 		}
 	}
+}
+
+func loadAvatarFallback(mapping map[string]string, baseDir, wxid string) ([]byte, bool) {
+	path := strings.TrimSpace(mapping[wxid])
+	if path == "" {
+		return nil, false
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(baseDir, path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 {
+		return nil, false
+	}
+	return data, true
 }
 
 func loadExport(path string) (*rank.Export, error) {

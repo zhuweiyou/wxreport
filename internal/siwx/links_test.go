@@ -35,3 +35,12 @@ func TestResourceTitleFallbackHost(t *testing.T) {
 		t.Errorf("got %q, want host fallback", got)
 	}
 }
+
+func TestIsExcludedResourceURL(t *testing.T) {
+	if !isExcludedResourceURL("https://wxapp.tenpay.com/mmpayhb/wxhb_personalreceive?sendid=1&sign=x") {
+		t.Error("微信红包链接应该被排除")
+	}
+	if isExcludedResourceURL("https://mp.weixin.qq.com/s?__biz=1") {
+		t.Error("普通文章链接不应被排除")
+	}
+}

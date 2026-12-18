@@ -9,30 +9,32 @@
     - Windows：`stories-in-wx-v*-windows-x64.exe`
     - macOS：`stories-in-wx-v*-macos.dmg`
   - 启动后按 Web 控制台引导完成：选择账号 → 提取密钥并解密；运行期间保持微信登录。
-  - 本项目通过本机 HTTP API 访问 SIWX，默认 `http://127.0.0.1:8787`（可用 `SIWX_BASE_URL` 修改）。消息内容会发送到你在 `.env` 中配置的模型接口用于总结。
-- **Chrome/Chromium**：生成长图用，未安装时长图步骤会报错（JSON 报告仍会生成）。可用 `CHROME_PATH` 指定路径。
+  - 本项目通过本机 HTTP API 访问 SIWX，默认 `http://127.0.0.1:8787`（可用 `config.toml` 的 `[siwx].base_url` 修改）。消息内容会发送到你在 `config.toml` 中配置的模型接口用于总结。
+- **Chrome/Chromium**：生成长图用，未安装时长图步骤会报错（JSON 报告仍会生成）。可用 `config.toml` 的 `[report].chrome_path` 指定路径。
 - **SQLite**：已内置纯 Go 驱动，无需安装 `sqlite3` 命令。
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/zhuweiyou/wxreport/releases) 下载对应平台的 `wxreport_*.zip`，解压到独立目录；压缩包内包含 `wxreport`（Windows 为 `wxreport.exe`）和 `.env.example`。
-2. 把 `.env.example` 复制为 `.env` 并编辑（macOS/Linux 下是隐藏文件，可用 `ls -a` 查看），至少填写：
+1. 从 [Releases](https://github.com/zhuweiyou/wxreport/releases) 下载对应平台的 `wxreport_*.zip`，解压到独立目录；压缩包内包含 `wxreport`（Windows 为 `wxreport.exe`）和 `config.example.toml`。
+2. 把 `config.example.toml` 复制为 `config.toml` 并编辑，至少填写：
 
-```ini
-SIWX_ACCOUNT=wxid_xxxxxxxxxxxx
-SIWX_CHAT=12345678901@chatroom
-SIWX_CHAT_NAME=群名
+```toml
+[siwx]
+account = "wxid_xxxxxxxxxxxx"
+chat = "12345678901@chatroom"
+chat_name = "群名"
 
-OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_API_KEY=sk-xxxxxxxx
-OPENAI_MODEL=gpt-6
+[openai]
+base_url = "https://api.openai.com/v1"
+api_key = "sk-xxxxxxxx"
+model = "gpt-6"
 ```
 
 3. 启动 SIWX，保持微信登录，并确认解密缓存可读。
 4. 在该目录运行：
 
 ```bash
-./wxreport          # 常驻，按 WXREPORT_CRON 定时执行
+./wxreport          # 常驻，按 config.toml 的 [report].cron 定时执行
 ./wxreport --once   # 立即执行一次后退出
 ```
 
@@ -43,29 +45,30 @@ data/reports/<YYYYMMDDHHMMSS>.json 每轮报告存档（结构化 JSON）
 data/latest-report.png             最近一次长图
 ```
 
-程序在哪个目录启动，就读取该目录的 `.env`，并把 `data/` 写在该目录。从源码运行时，复制 `.env.example` 为 `.env` 即可。
+程序在哪个目录启动，就读取该目录的 `config.toml`，并把 `data/` 写在该目录。从源码运行时，复制 `config.example.toml` 为 `config.toml` 即可。
 
 ## 配置
 
-所有配置都在**启动目录**的 `.env`，同名环境变量优先。
+所有配置都在**启动目录**的 `config.toml`（参考 `config.example.toml`）。
 
-| 变量 | 说明 |
+| 配置项 | 说明 |
 | --- | --- |
-| `SIWX_ACCOUNT` | 微信账号 wxid，必填 |
-| `SIWX_CHAT` | 群 username（`xxx@chatroom`），必填 |
-| `SIWX_CHAT_NAME` | 群名，用于报告标题 |
-| `OPENAI_BASE_URL` | OpenAI 兼容接口地址；留空使用 OpenAI 官方地址 |
-| `OPENAI_API_KEY` | 接口密钥，必填 |
-| `OPENAI_MODEL` | 模型名，必填 |
-| `WXREPORT_CRON` | 定时计划，默认 `0 0 0,4,8,12,16,20 * * *`（6 段，含秒） |
-| `WXREPORT_TIMEZONE` | 时区（daemon 计划与报告时间）；未配置或读取失败时使用 UTC+8 |
-| `WXREPORT_PARTICIPANTS` | 是否输出每话题参与者名单，默认 `true` |
-| `WXREPORT_COMPRESS` | 是否压缩长图，默认 `true`；失败或压不小则保留原图 |
-| `WXREPORT_TITLE` | 长图顶部标题；默认使用报告标题（即「群名」24 小时话题 TOP10） |
-| `WXREPORT_THEME` | 报告主题，默认 `moments`（朋友圈风格）；可选 `minimal`（简约风格） |
-| `SIWX_BASE_URL` | SIWX API 地址，默认 `http://127.0.0.1:8787` |
-| `SIWX_OUTPUT_ROOT` | SIWX 未返回解密输出目录时的兜底路径 |
-| `CHROME_PATH` | Chrome/Chromium 路径，不设则自动查找 |
+| `[siwx].account` | 微信账号 wxid，必填 |
+| `[siwx].chat` | 群 username（`xxx@chatroom`），必填 |
+| `[siwx].chat_name` | 群名，用于报告标题 |
+| `[siwx].base_url` | SIWX API 地址，默认 `http://127.0.0.1:8787` |
+| `[siwx].output_root` | SIWX 未返回解密输出目录时的兜底路径 |
+| `[openai].base_url` | OpenAI 兼容接口地址；留空使用 OpenAI 官方地址 |
+| `[openai].api_key` | 接口密钥，必填 |
+| `[openai].model` | 模型名，必填 |
+| `[report].cron` | 定时计划，默认 `0 0 0,4,8,12,16,20 * * *`（6 段，含秒） |
+| `[report].timezone` | 时区（daemon 计划与报告时间）；未配置或读取失败时使用 UTC+8 |
+| `[report].participants` | 是否输出每话题参与者名单，默认 `true` |
+| `[report].compress` | 是否压缩长图，默认 `true`；失败或压不小则保留原图 |
+| `[report].title` | 长图顶部标题；默认使用报告标题（即「群名」24 小时话题 TOP10） |
+| `[report].theme` | 报告主题，默认 `moments`（朋友圈风格）；可选 `minimal`（简约风格） |
+| `[report].chrome_path` | Chrome/Chromium 路径，不设则自动查找 |
+| `[avatar_fallbacks]` | wxid → 本地头像图片路径的对象映射；SIWX 头像接口失败时兜底（相对路径按 config.toml 所在目录解析） |
 
 ## 行为说明
 

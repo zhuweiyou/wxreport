@@ -256,3 +256,18 @@ func TestRunCompressesImage(t *testing.T) {
 		t.Fatalf("output is not a valid PNG: %v", err)
 	}
 }
+
+func TestLoadAvatarFallback(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "avatar.jpg"), []byte("jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mapping := map[string]string{"wxid_test": "avatar.jpg"}
+	got, ok := loadAvatarFallback(mapping, dir, "wxid_test")
+	if !ok || string(got) != "jpeg" {
+		t.Fatalf("loadAvatarFallback = %q, %v", got, ok)
+	}
+	if _, ok := loadAvatarFallback(mapping, dir, "wxid_missing"); ok {
+		t.Fatal("unknown wxid should not have fallback")
+	}
+}

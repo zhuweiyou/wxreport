@@ -5,20 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	reportstate "wxreport/internal/state"
 )
 
-func TestConfigFromEnv(t *testing.T) {
-	getenv := func(key string) string {
-		return map[string]string{
-			"OPENAI_BASE_URL": "https://example.com/v1",
-			"OPENAI_API_KEY":  "key",
-			"OPENAI_MODEL":    "model",
-		}[key]
-	}
-	cfg, err := ConfigFromEnv(getenv)
+func TestConfigFromValues(t *testing.T) {
+	cfg, err := ConfigFromValues("https://example.com/v1", "key", "model")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +20,7 @@ func TestConfigFromEnv(t *testing.T) {
 		t.Fatalf("unexpected config: %+v", cfg)
 	}
 
-	if _, err := ConfigFromEnv(func(string) string { return "" }); err == nil {
+	if _, err := ConfigFromValues("", "", ""); err == nil {
 		t.Fatal("expected error for missing config")
 	}
 }
@@ -67,5 +61,33 @@ func TestSummarizeRetriesInvalidJSON(t *testing.T) {
 	}
 	if update == nil || len(update.NewTopics) != 0 {
 		t.Fatalf("unexpected update: %+v", update)
+	}
+}
+
+func TestNormalizeMissingResourceRefs(t *testing.T) {
+	update := &reportstate.Update{
+		Updates: []reportstate.TopicUpdate{{
+			ID:      "t1",
+			Summary: "摘要正文",
+		}},
+		NewTopics: []reportstate.NewTopic{{
+			TempID:    "n1",
+			Summary:   "已有引用 [[res:1]]",
+			Resources: []reportstate.Resource{{Title: "资源一", URL: "https://example.com/a"}},
+		}},
+	}
+	plan := &reportstate.Plan{Topics: []reportstate.PlanTopic{{
+		ID:        "t1",
+		Resources: []reportstate.Resource{{Title: "资源一", URL: "https://example.com/a"}},
+	}}}
+	normalizeMissingResourceRefs(plan, update)
+	if len(update.Updates[0].Resources) != 1 {
+		t.Errorf("resources should fall back from plan: %+v", update.Updates[0].Resources)
+	}
+	if !strings.Contains(update.Updates[0].Summary, "[[res:1]]") {
+		t.Errorf("summary = %q, want appended ref", update.Updates[0].Summary)
+	}
+	if update.NewTopics[0].Summary != "已有引用 [[res:1]]" {
+		t.Errorf("existing ref should not change: %q", update.NewTopics[0].Summary)
 	}
 }

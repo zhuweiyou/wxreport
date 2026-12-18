@@ -253,14 +253,11 @@ func captureSlice(ctx context.Context, width, y, height, scale int) ([]byte, err
 func boolPtr(v bool) *bool { return &v }
 
 // FindChrome 返回 Chrome/Chromium/Edge 的可执行文件路径。
-// 优先使用显式路径或 CHROME_PATH，其次按平台常见安装位置查找。
+// 优先使用显式路径（config.toml 的 [report].chrome_path），其次按平台常见安装位置查找。
 func FindChrome(explicit string) (string, error) {
 	candidates := []string{}
 	if explicit != "" {
 		candidates = append(candidates, explicit)
-	}
-	if env := os.Getenv("CHROME_PATH"); env != "" {
-		candidates = append(candidates, env)
 	}
 	if local := os.Getenv("LOCALAPPDATA"); local != "" {
 		candidates = append(candidates,
@@ -303,5 +300,5 @@ func FindChrome(explicit string) (string, error) {
 			return path, nil
 		}
 	}
-	return "", fmt.Errorf("找不到 Chrome/Chromium/Edge，请用环境变量 CHROME_PATH 指定")
+	return "", fmt.Errorf("找不到 Chrome/Chromium/Edge，请在 config.toml 的 [report].chrome_path 指定")
 }

@@ -15,7 +15,7 @@ internal/rank/                 话轮模型：话轮、有效参与人数、文�
 internal/shot/                长图：headless 截图
 internal/compress/             本地 256 色 PNG 压缩
 internal/fsutil/               原子写入
-.env.example                   配置模板
+config.example.toml            配置模板
 .github/workflows/ci.yml       push / PR 的 lint + test
 .github/workflows/release.yml  手动触发的发布 workflow
 .goreleaser.yml                跨平台构建配置
@@ -28,10 +28,9 @@ logs/                          daemon 日志目录（已 gitignore，可选）
 
 - `cmd/wxreport/main.go` 是唯一非测试代码文件。
 - 标准库 `flag` 解析，只有 `--once`；不带参数进入常驻 cron 模式。
-- 启动时 `os.Getwd()` 作为根目录，`godotenv.Load()` 读取当前目录 `.env`；同名环境变量优先。
-- 所有行为都由 `.env` 决定，没有命令行覆盖参数。
-- 编译产物默认在项目根目录（`make build`），分发时与 `.env` 放同一目录。
-- 配置优先级：环境变量 > `.env` > 代码默认值。
+- 启动时 `os.Getwd()` 作为根目录，`internal/config.Load(root)` 读取当前目录的 `config.toml`。
+- 所有行为都由 `config.toml` 决定，没有命令行覆盖参数，也不读取环境变量配置。
+- 编译产物默认在项目根目录（`make build`），分发时与 `config.toml` 放同一目录。
 
 ## 单次执行流程
 
@@ -45,7 +44,7 @@ logs/                          daemon 日志目录（已 gitignore，可选）
    - 解析失败时把错误反馈给模型重试，最多 3 次
 6. 合并差异，写回 `data/topics.json`
 7. 生成 `data/reports/<YYYYMMDDHHMMSS>.json` 存档
-8. 生成长图，按 `WXREPORT_COMPRESS` 做 256 色压缩，保存到 `data/latest-report.png`
+8. 生成长图，按 `[report].compress` 做 256 色压缩，保存到 `data/latest-report.png`
 
 `pipeline.Steps` 抽象了 Refresh / Export / Summarize / Shot 四个外部副作用，测试用 fake 实现。
 
@@ -108,16 +107,16 @@ N_eff = 1 / Σ(pᵢ²)          pᵢ = 第 i 个人在该话题的话轮占比
 报告由 `internal/report.Build` 从增量状态生成结构化 `Report`，写入 `data/reports/<YYYYMMDDHHMMSS>.json` 存档：
 
 - 话题经 `rank.Score` 按话轮模型排序，取 TOP10
-- 摘要里的 `[[res:n]]` 在构建时解析成 `resource` 片段，资源跨话题按 URL 去重编号
+- 摘要里的 `[[res:n]]` 在构建时解析成 `resource` 片段，资源跨话题按 URL 去重编号；摘要没写引用时，state 里该话题的 `resources` 仍会兜底进入 `Report.Resources`，`summarize` 也会给缺引用的摘要补 `[[res:n]]`
 - 反引号人名解析成 `person` 片段，HTML 直接按片段渲染，不再生成 Markdown
 - 统计窗口时间格式为 `MM-DD HH:MM`，不带年份
-- `WXREPORT_PARTICIPANTS=false` 时不输出参与者
+- `[report].participants = false` 时不输出参与者
 
 报告 HTML 由 `internal/report.HTML` 直接渲染 `Report`：
 
 - 主题机制见下方「主题」章节；模板与样式入口在 `internal/report/themes/moments/report.*`
 - 不使用 Markdown 渲染器，也没有 github-markdown css
-- 标题优先 `WXREPORT_TITLE`，未配置时使用 `Report.Title`
+- 标题优先 `[report].title`，未配置时使用 `Report.Title`
 
 长图由 `internal/shot`：
 
@@ -147,7 +146,9 @@ internal/report/themes/<name>/
 - `report.css`：主题样式
 - 共享字体在 `internal/report/theme/fonts/`，所有主题共用，不要在每个主题重复放 ttf；`theme.SharedFontCSS()` 统一注入 `@font-face`
 - 主题 CSS 的 `font-family` 需包含 `"Shot Lepcha", "Shot Tai Tham"`；只有主题确需额外字体时，才在主题目录放自己的字体文件，并通过 `Theme.ExtraFontCSS` 追加
-- 默认主题是 `moments`；`WXREPORT_THEME` 为空或未设置时使用它。当前内置主题：`moments`、`minimal`
+- 默认主题是 `moments`；`[report].theme` 为空或未设置时使用它。当前内置主题：`moments`、`minimal`
+
+头像兜底：SIWX 头像接口失败时，按 `config.toml` 的 `[avatar_fallbacks]` 表（wxid → 本地图片路径，相对路径按 config.toml 所在目录解析）用本地图片兜底，不写死在程序里。
 
 ### 新增主题
 
@@ -193,7 +194,7 @@ func init() {
 }
 ```
 
-4. `.env` 设置 `WXREPORT_THEME=blue`；如果是内置主题，可同步更新 `.env.example` 的提示。
+4. `config.toml` 的 `[report].theme = "blue"`；如果是内置主题，可同步更新 `config.example.toml` 的提示。
 5. 模板可用字段：报告级 `ChatName`、`WindowStart`、`WindowEnd`、`MessageTotal`、`ParticipantTotal`、`TopicTotal`、`Topics`、`Resources`；话题级 `Rank`、`Title`、`Commentary`、`Segments`、`Participants`、`MessageCount`、`Score`、`Initial`。`Segments` 的 `Kind` 为 `text`、`person`、`resource`；资源字段为 `Index`、`Title`、`URL`。
 6. 测试和预览：
 
@@ -206,11 +207,11 @@ REAL_SHOT=1 REAL_PREVIEW_THEME=blue go test ./internal/report -run TestRealShot
 
 ## SIWX 接口细节
 
-- API 默认 `http://127.0.0.1:8787`，可用 `SIWX_BASE_URL` 修改
+- API 默认 `http://127.0.0.1:8787`，可用 `[siwx].base_url` 修改
 - 刷新：`POST /api/run`（`{"mode":"auto","db_dir":"..."}`），轮询 `/api/job` 到完成
 - 消息接口单页最多 300 条；导出用 `before` 自动向前翻页拿到完整窗口
 - SIWX 不会自动解密最新写入的消息库，所以每次执行先刷新
-- SIWX 未返回解密输出目录时，使用 `SIWX_OUTPUT_ROOT`
+- SIWX 未返回解密输出目录时，使用 `[siwx].output_root`
 - SQLite 通过 `modernc.org/sqlite` 纯 Go 驱动读取，不依赖系统 `sqlite3`
 - 刷新失败按 fail-fast 停止本次执行，下一轮再试
 
@@ -255,7 +256,7 @@ go test ./internal/pipeline    # 只测编排
 1. `actions/setup-go` 按 `go.mod` 安装 Go
 2. `golangci-lint run ./...` + `go test ./...`
 3. 创建并推送 tag
-4. GoReleaser 构建 darwin/windows × amd64/arm64 的 zip；包内是 `wxreport`（Windows 为 `wxreport.exe`）和 `.env.example`，版本只出现在 zip 文件名
+4. GoReleaser 构建 darwin/windows × amd64/arm64 的 zip；包内是 `wxreport`（Windows 为 `wxreport.exe`）和 `config.example.toml`，版本只出现在 zip 文件名
 5. Release notes 自动从提交记录生成，不排除任何提交
 
 ## 代码约定
@@ -263,5 +264,5 @@ go test ./internal/pipeline    # 只测编排
 - CLI 保持单文件；新增步骤放到 `internal/` 并写测试
 - 新的外部副作用通过 `pipeline.Steps` 注入，便于测试
 - 原子写入统一用 `internal/fsutil`
-- 配置只从 `.env` / 环境变量读取，不加命令行覆盖参数
-- 运行目录就是启动目录，`.env` 和 `data/` 都在该目录
+- 配置只从当前目录 `config.toml` 读取（`internal/config`），不加命令行覆盖参数
+- 运行目录就是启动目录，`config.toml` 和 `data/` 都在该目录

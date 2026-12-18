@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -431,8 +432,10 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 		}
 	}
 	planTopicIDs := make(map[string]bool, len(plan.Topics))
+	planTopicResources := make(map[string][]Resource, len(plan.Topics))
 	for _, pt := range plan.Topics {
 		planTopicIDs[pt.ID] = true
+		planTopicResources[pt.ID] = pt.Resources
 	}
 
 	var warnings []string
@@ -447,7 +450,12 @@ func Apply(st *State, plan *Plan, update *Update, export *rank.Export) (*State, 
 		next.Topics[index].Title = updateTopic.Title
 		next.Topics[index].Commentary = updateTopic.Commentary
 		next.Topics[index].Summary = updateTopic.Summary
-		next.Topics[index].Resources = filterResourcesToWindow(updateTopic.Resources, windowURLs)
+		resources := filterResourcesToWindow(updateTopic.Resources, windowURLs)
+		if len(resources) == 0 {
+			// 模型漏写 resources 时，用本轮计划里由窗口消息重建的资源兜底。
+			resources = filterResourcesToWindow(planTopicResources[updateTopic.ID], windowURLs)
+		}
+		next.Topics[index].Resources = resources
 		updated[updateTopic.ID] = true
 	}
 
@@ -618,7 +626,7 @@ func deriveResourcesFromMessages(messages []rank.Message) []Resource {
 	out := make([]Resource, 0, len(messages))
 	for _, message := range messages {
 		url := strings.TrimSpace(message.Link)
-		if url == "" || seen[url] {
+		if url == "" || seen[url] || isExcludedResourceURL(url) {
 			continue
 		}
 		seen[url] = true
@@ -641,7 +649,7 @@ func filterResourcesToWindow(resources []Resource, windowURLs map[string]bool) [
 	seen := make(map[string]bool, len(resources))
 	for _, resource := range resources {
 		url := strings.TrimSpace(resource.URL)
-		if url == "" || seen[url] || !windowURLs[url] {
+		if url == "" || seen[url] || !windowURLs[url] || isExcludedResourceURL(url) {
 			continue
 		}
 		seen[url] = true
@@ -652,6 +660,17 @@ func filterResourcesToWindow(resources []Resource, windowURLs map[string]bool) [
 		out = append(out, Resource{Title: title, URL: url})
 	}
 	return out
+}
+
+// isExcludedResourceURL 判断 URL 是否属于不应进入资源列表的系统消息（当前：微信红包）。
+func isExcludedResourceURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	path := strings.ToLower(parsed.Path)
+	return host == "wxapp.tenpay.com" && strings.HasPrefix(path, "/mmpayhb/wxhb_personalreceive")
 }
 
 func planMessage(message rank.Message) PlanMessage {

@@ -11,14 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/robfig/cron/v3"
 
+	"wxreport/internal/config"
 	"wxreport/internal/pipeline"
 	"wxreport/internal/shot"
 	"wxreport/internal/siwx"
@@ -29,12 +28,12 @@ import (
 const usageText = `wxreport
 
 用法:
-  wxreport                       常驻运行，按 WXREPORT_CRON 定时执行
+  wxreport                       常驻运行，按 config.toml 的 cron 定时执行
   wxreport --once                立即执行一次后退出
   wxreport --from-report <json>  用已存档的报告 JSON 重建 HTML/长图，跳过刷新、导出与总结
 
 配置:
-  当前目录的 .env（同名环境变量优先）`
+  当前目录的 config.toml`
 
 func main() {
 	os.Exit(runMain(os.Args[1:], os.Stdout, os.Stderr))
@@ -46,7 +45,12 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "错误:", err)
 		return 1
 	}
-	_ = godotenv.Load()
+	cfg, err := config.Load(root)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "错误:", err)
+		return 1
+	}
+	siwx.Configure(cfg.SIWX.BaseURL, cfg.SIWX.OutputRoot)
 
 	flags := flag.NewFlagSet("wxreport", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -68,20 +72,20 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 
 	ctx := context.Background()
 	if *fromReport != "" {
-		if err := runFromReport(ctx, root, *fromReport, stdout); err != nil {
+		if err := runFromReport(ctx, root, *fromReport, cfg, stdout); err != nil {
 			_, _ = fmt.Fprintln(stderr, "错误:", err)
 			return 1
 		}
 		return 0
 	}
 	if *once {
-		if err := runOnce(ctx, root, stdout); err != nil {
+		if err := runOnce(ctx, root, cfg, stdout); err != nil {
 			_, _ = fmt.Fprintln(stderr, "错误:", err)
 			return 1
 		}
 		return 0
 	}
-	if err := runDaemon(ctx, root, stdout, stderr); err != nil {
+	if err := runDaemon(ctx, root, cfg, stdout, stderr); err != nil {
 		_, _ = fmt.Fprintln(stderr, "错误:", err)
 		return 1
 	}
@@ -89,28 +93,17 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 }
 
 // runOnce 从配置读取全部参数，执行一次完整流程。
-func runOnce(ctx context.Context, root string, stdout io.Writer) error {
-	cfg, err := summarize.ConfigFromEnv(os.Getenv)
+func runOnce(ctx context.Context, root string, cfg config.Config, stdout io.Writer) error {
+	summarizeCfg, err := summarize.ConfigFromValues(cfg.OpenAI.BaseURL, cfg.OpenAI.APIKey, cfg.OpenAI.Model)
 	if err != nil {
 		return err
 	}
-	_, loc, err := loadLocation()
+	_, loc, err := loadLocation(cfg.Report.Timezone)
 	if err != nil {
 		return err
 	}
 
-	result, err := pipeline.Run(ctx, pipeline.Options{
-		Root:           root,
-		Account:        os.Getenv("SIWX_ACCOUNT"),
-		Chat:           os.Getenv("SIWX_CHAT"),
-		ChatName:       os.Getenv("SIWX_CHAT_NAME"),
-		NoParticipants: !envBool("WXREPORT_PARTICIPANTS", true),
-		Compress:       envBool("WXREPORT_COMPRESS", true),
-		Title:          os.Getenv("WXREPORT_TITLE"),
-		Theme:          os.Getenv("WXREPORT_THEME"),
-		Location:       loc,
-		AvatarBaseURL:  siwx.BaseURL(),
-	}, liveSteps{summarizer: summarize.New(cfg)}, stdout)
+	result, err := pipeline.Run(ctx, optionsFromConfig(root, cfg, loc), liveSteps{summarizer: summarize.New(summarizeCfg)}, stdout)
 	if err != nil {
 		return err
 	}
@@ -122,26 +115,15 @@ func runOnce(ctx context.Context, root string, stdout io.Writer) error {
 }
 
 // runFromReport 读取已存档的报告 JSON，重建 HTML/长图，跳过总结。
-func runFromReport(ctx context.Context, root, path string, stdout io.Writer) error {
-	_, loc, err := loadLocation()
+func runFromReport(ctx context.Context, root, path string, cfg config.Config, stdout io.Writer) error {
+	_, loc, err := loadLocation(cfg.Report.Timezone)
 	if err != nil {
 		return err
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
-	result, err := pipeline.RenderFromReport(ctx, pipeline.Options{
-		Root:           root,
-		Account:        os.Getenv("SIWX_ACCOUNT"),
-		Chat:           os.Getenv("SIWX_CHAT"),
-		ChatName:       os.Getenv("SIWX_CHAT_NAME"),
-		NoParticipants: !envBool("WXREPORT_PARTICIPANTS", true),
-		Compress:       envBool("WXREPORT_COMPRESS", true),
-		Title:          os.Getenv("WXREPORT_TITLE"),
-		Theme:          os.Getenv("WXREPORT_THEME"),
-		Location:       loc,
-		AvatarBaseURL:  siwx.BaseURL(),
-	}, path, liveSteps{}, stdout)
+	result, err := pipeline.RenderFromReport(ctx, optionsFromConfig(root, cfg, loc), path, liveSteps{}, stdout)
 	if err != nil {
 		return err
 	}
@@ -149,13 +131,13 @@ func runFromReport(ctx context.Context, root, path string, stdout io.Writer) err
 	return nil
 }
 
-// runDaemon 常驻运行，按 WXREPORT_CRON 定时执行 runOnce。
-func runDaemon(ctx context.Context, root string, stdout, stderr io.Writer) error {
-	schedule := os.Getenv("WXREPORT_CRON")
+// runDaemon 常驻运行，按 config.toml 的 [report].cron 定时执行 runOnce。
+func runDaemon(ctx context.Context, root string, cfg config.Config, stdout, stderr io.Writer) error {
+	schedule := strings.TrimSpace(cfg.Report.Cron)
 	if schedule == "" {
-		schedule = "0 0 0,4,8,12,16,20 * * *"
+		schedule = config.DefaultCron
 	}
-	timezone, loc, err := loadLocation()
+	timezone, loc, err := loadLocation(cfg.Report.Timezone)
 	if err != nil {
 		return err
 	}
@@ -165,7 +147,7 @@ func runDaemon(ctx context.Context, root string, stdout, stderr io.Writer) error
 	if _, err := scheduler.AddFunc(schedule, func() {
 		runCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
-		if err := runOnce(runCtx, root, stdout); err != nil {
+		if err := runOnce(runCtx, root, cfg, stdout); err != nil {
 			_, _ = fmt.Fprintf(stderr, "执行失败：%v\n", err)
 		}
 	}); err != nil {
@@ -184,6 +166,23 @@ func runDaemon(ctx context.Context, root string, stdout, stderr io.Writer) error
 	return nil
 }
 
+func optionsFromConfig(root string, cfg config.Config, loc *time.Location) pipeline.Options {
+	return pipeline.Options{
+		Root:            root,
+		Account:         cfg.SIWX.Account,
+		Chat:            cfg.SIWX.Chat,
+		ChatName:        cfg.SIWX.ChatName,
+		NoParticipants:  !cfg.Report.Participants,
+		Compress:        cfg.Report.Compress,
+		Title:           cfg.Report.Title,
+		Theme:           cfg.Report.Theme,
+		Location:        loc,
+		AvatarBaseURL:   siwx.BaseURL(),
+		AvatarFallbacks: cfg.AvatarFallbacks,
+		ChromePath:      cfg.Report.ChromePath,
+	}
+}
+
 // newScheduler 使用含秒的 6 段 cron 表达式（秒 分 时 日 月 周）。
 func newScheduler(loc *time.Location, logger cron.Logger) *cron.Cron {
 	return cron.New(
@@ -194,8 +193,8 @@ func newScheduler(loc *time.Location, logger cron.Logger) *cron.Cron {
 	)
 }
 
-func loadLocation() (string, *time.Location, error) {
-	name := strings.TrimSpace(os.Getenv("WXREPORT_TIMEZONE"))
+func loadLocation(name string) (string, *time.Location, error) {
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return "UTC+8", time.FixedZone("UTC+8", 8*3600), nil
 	}
@@ -204,18 +203,6 @@ func loadLocation() (string, *time.Location, error) {
 		return "UTC+8", time.FixedZone("UTC+8", 8*3600), nil
 	}
 	return name, loc, nil
-}
-
-func envBool(key string, fallback bool) bool {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback
-	}
-	value, err := strconv.ParseBool(raw)
-	if err != nil {
-		return fallback
-	}
-	return value
 }
 
 // liveSteps 是 pipeline.Steps 的生产实现。
