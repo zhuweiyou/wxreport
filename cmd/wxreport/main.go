@@ -145,7 +145,7 @@ func runDaemon(ctx context.Context, root string, cfg config.Config, stdout, stde
 	logger := cron.PrintfLogger(log.New(stderr, "", log.LstdFlags))
 	scheduler := newScheduler(loc, logger)
 	if _, err := scheduler.AddFunc(schedule, func() {
-		runCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
 		if err := runOnce(runCtx, root, cfg, stdout); err != nil {
 			_, _ = fmt.Fprintf(stderr, "执行失败：%v\n", err)
