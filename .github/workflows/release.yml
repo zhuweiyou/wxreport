@@ -53,3 +53,8 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload config.example.toml
+        run: gh release upload "${{ github.event.inputs.version }}" config.example.toml --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
