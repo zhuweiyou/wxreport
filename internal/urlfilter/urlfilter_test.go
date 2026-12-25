@@ -34,6 +34,16 @@ func TestExcludedResourceURL(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "小程序卡片的兜底网页按路径前缀排除",
+			url:  "https://mp.weixin.qq.com/mp/waerrpage?appid=wx0000000000000000&type=upgrade&upgradetype=3#wechat_redirect",
+			want: true,
+		},
+		{
+			name: "小程序卡片的兜底网页路径大小写不敏感",
+			url:  "https://mp.weixin.qq.com/MP/WAERRPAGE?appid=wx0000000000000000",
+			want: true,
+		},
+		{
 			name: "普通文章链接",
 			url:  "https://mp.weixin.qq.com/s?__biz=1",
 			want: false,

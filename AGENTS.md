@@ -114,7 +114,7 @@ N_eff = 1 / Σ(pᵢ²)          pᵢ = 第 i 个人在该话题的话轮占比
 - 反引号人名解析成 `person` 片段，HTML 直接按片段渲染，不再生成 Markdown
 - 统计窗口时间格式为 `MM-DD HH:MM`，不带年份
 - `[report].participants = false` 时不输出参与者
-- 无法直接访问的资源域名（微信红包、视频号头像）由 `internal/urlfilter` 注册表统一排除，siwx 导出与 state 资源过滤共用
+- 无法直接访问的资源链接（微信红包、视频号头像、小程序卡片的兜底网页）由 `internal/urlfilter` 注册表统一排除，siwx 导出与 state 资源过滤共用
 
 报告 HTML 由 `internal/report.HTML` 直接渲染 `Report`：
 
