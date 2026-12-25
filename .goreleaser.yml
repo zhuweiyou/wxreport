@@ -18,11 +18,9 @@ builds:
     flags:
       - -trimpath
 
-# archives
+# archives：binary 表示不打包，直接把编译出的可执行文件作为 release 资产
 archives:
-  - formats: [zip]
-    files:
-      - config.example.toml
+  - formats: [binary]
 
 # checksum
 checksum:

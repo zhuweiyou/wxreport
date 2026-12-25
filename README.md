@@ -15,7 +15,7 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/zhuweiyou/wxreport/releases) 下载对应平台的 `wxreport_*.zip`，解压到独立目录；压缩包内包含 `wxreport`（Windows 为 `wxreport.exe`）和 `config.example.toml`。
+1. 从 [Releases](https://github.com/zhuweiyou/wxreport/releases) 下载对应平台的 `wxreport_<version>_<os>_<arch>` 可执行文件（Windows 带 `.exe` 后缀），以及单独的 `config.example.toml`，放到独立目录。
 2. 把 `config.example.toml` 复制为 `config.toml` 并编辑，至少填写：
 
 ```toml

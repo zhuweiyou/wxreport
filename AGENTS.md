@@ -262,7 +262,7 @@ go test ./internal/pipeline    # 只测编排
 1. `actions/setup-go` 按 `go.mod` 安装 Go
 2. `golangci-lint run ./...` + `go test ./...`
 3. 创建并推送 tag
-4. GoReleaser 构建 darwin/windows × amd64/arm64 的 zip；包内是 `wxreport`（Windows 为 `wxreport.exe`）和 `config.example.toml`，版本只出现在 zip 文件名
+4. GoReleaser 构建 darwin/windows × amd64/arm64 的直接二进制（Windows 为 `.exe`），并单独上传 `config.example.toml`；版本出现在二进制文件名中
 5. Release notes 自动从提交记录生成，不排除任何提交
 
 ## 代码约定
