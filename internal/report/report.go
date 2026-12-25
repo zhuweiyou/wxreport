@@ -13,6 +13,7 @@ import (
 
 	"wxreport/internal/rank"
 	reportstate "wxreport/internal/state"
+	"wxreport/internal/textutil"
 )
 
 // Version 是报告 JSON 存档的结构版本。
@@ -237,7 +238,7 @@ func Build(st *reportstate.State, export *rank.Export, opts Options) (Report, []
 func avatarInitial(name string) string {
 	runes := []rune(strings.TrimSpace(name))
 	i := 0
-	for i < len(runes) && (unicode.IsSpace(runes[i]) || unicode.Is(unicode.Cf, runes[i]) || isBlankFiller(runes[i])) {
+	for i < len(runes) && (unicode.IsSpace(runes[i]) || unicode.Is(unicode.Cf, runes[i]) || textutil.IsBlankFiller(runes[i])) {
 		i++
 	}
 	if i >= len(runes) {
@@ -250,7 +251,7 @@ func avatarInitial(name string) string {
 		switch {
 		case prev == 0x200D || cur == 0x200D: // ZWJ 序列
 			end++
-		case isCombiningRune(cur) || cur == 0xFE0E || cur == 0xFE0F || cur == 0x20E3:
+		case textutil.IsCombining(cur) || cur == 0xFE0E || cur == 0xFE0F || cur == 0x20E3:
 			end++
 		case cur >= 0x1F3FB && cur <= 0x1F3FF: // 肤色修饰
 			end++
@@ -263,19 +264,6 @@ func avatarInitial(name string) string {
 		}
 	}
 	return strings.ToUpper(string(runes[i:end]))
-}
-
-func isCombiningRune(r rune) bool {
-	return unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Mc, r)
-}
-
-// isBlankFiller 是昵称里常见的不可见占位字符（盲文空白、韩文填充符等）。
-func isBlankFiller(r rune) bool {
-	switch r {
-	case 0x2800, 0x3164, 0xFFA0, 0x115F, 0x1160:
-		return true
-	}
-	return false
 }
 
 // avatarURL 拼接 SIWX 本地头像接口地址。

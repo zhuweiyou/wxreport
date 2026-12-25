@@ -8,10 +8,13 @@
 cmd/wxreport/                  CLI：常驻定时 / --once 单次
 internal/pipeline/             固定顺序编排整条流程（Steps 接口可注入 fake）
 internal/siwx/                 SIWX HTTP API：DB 刷新、消息导出、昵称解析、SQLite 读取
+internal/exportdata/           导出 JSON 契约（siwx 写、rank 读，两边共用一份结构）
 internal/state/                增量状态：计划、差异合并
 internal/report/               报告构建：结构化 JSON、HTML 渲染
 internal/summarize/            OpenAI 兼容接口调用与总结提示词
 internal/rank/                 话轮模型：话轮、有效参与人数、文字/密集度
+internal/textutil/             昵称可见性判断（空白填充符、组合标记）
+internal/urlfilter/            资源 URL 排除注册表（整域名或按路径前缀）
 internal/shot/                长图：headless 截图
 internal/compress/             本地 256 色 PNG 压缩
 internal/fsutil/               原子写入
@@ -111,6 +114,7 @@ N_eff = 1 / Σ(pᵢ²)          pᵢ = 第 i 个人在该话题的话轮占比
 - 反引号人名解析成 `person` 片段，HTML 直接按片段渲染，不再生成 Markdown
 - 统计窗口时间格式为 `MM-DD HH:MM`，不带年份
 - `[report].participants = false` 时不输出参与者
+- 无法直接访问的资源域名（微信红包、视频号头像）由 `internal/urlfilter` 注册表统一排除，siwx 导出与 state 资源过滤共用
 
 报告 HTML 由 `internal/report.HTML` 直接渲染 `Report`：
 
@@ -244,7 +248,9 @@ go test ./internal/pipeline    # 只测编排
 | `internal/state` | 计划、合并、淘汰 |
 | `internal/report` | 报告构建、资源去重与编号、摘要片段、参与者开关、HTML/标题 |
 | `internal/summarize` | 解析重试 |
-| `internal/rank` | 话轮、密集度、回退分数 |
+| `internal/rank` | 话轮、密集度、排序与重复引用警告 |
+| `internal/textutil` | 昵称可见性、填充符与组合标记 |
+| `internal/urlfilter` | 域名与路径前缀排除 |
 | `internal/shot` | 无自动测试（依赖 Chrome） |
 | `internal/compress` | 尺寸保持、非法输入 |
 | `internal/fsutil` | 原子写入、目录创建 |

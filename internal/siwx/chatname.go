@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"wxreport/internal/textutil"
 )
 
 // FetchChatName 从解密后的 contact 库读取群名。
@@ -39,7 +41,7 @@ func FetchChatName(account, chat string) (string, error) {
 		return "", fmt.Errorf("读取群名: %w", err)
 	}
 	name := strings.TrimSpace(output)
-	if name == "" || !meaningfulName(name) {
+	if name == "" || !textutil.Meaningful(name) {
 		return "", nil
 	}
 	return name, nil

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"wxreport/internal/exportdata"
 )
 
 func TestFetchChatSincePaginates(t *testing.T) {
@@ -100,7 +102,7 @@ func TestPreferredNameNeverUsesRemark(t *testing.T) {
 }
 
 func TestMarshalExportOneMessagePerLine(t *testing.T) {
-	content, err := marshalExport("chat", 1, 2, []ExportMessage{
+	content, err := marshalExport("chat", 1, 2, []exportdata.Message{
 		{Index: 1, TS: 1, Sender: "甲", Kind: "text", Text: "第一行\n第二行"},
 		{Index: 2, TS: 2, Sender: "乙", Kind: "image"},
 	}, 2)

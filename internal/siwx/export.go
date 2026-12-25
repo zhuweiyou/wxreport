@@ -9,22 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"wxreport/internal/exportdata"
 	"wxreport/internal/fsutil"
+	"wxreport/internal/textutil"
 	"wxreport/internal/urlfilter"
 )
-
-// ExportMessage 是导出文件里的一条消息。Index 从 1 开始，供话题聚类引用。
-type ExportMessage struct {
-	Index     int    `json:"i"`
-	MID       string `json:"mid"`
-	TS        int64  `json:"ts"`
-	Sender    string `json:"sender"`
-	Wxid      string `json:"wxid,omitempty"`
-	Kind      string `json:"kind"`
-	Text      string `json:"text,omitempty"`
-	Link      string `json:"link,omitempty"`
-	LinkTitle string `json:"link_title,omitempty"`
-}
 
 // ExportStats 是导出后的汇总信息。
 type ExportStats struct {
@@ -71,7 +60,7 @@ func Export(account, chat string, start, end int64, out string) (ExportStats, er
 		return ExportStats{}, err
 	}
 
-	exported := make([]ExportMessage, 0, len(messages))
+	exported := make([]exportdata.Message, 0, len(messages))
 	senders := make(map[string]bool)
 	for _, message := range messages {
 		if message.TS < start || message.TS > end {
@@ -91,7 +80,7 @@ func Export(account, chat string, start, end int64, out string) (ExportStats, er
 			link = cleaned
 			break
 		}
-		item := ExportMessage{
+		item := exportdata.Message{
 			MID:    chatMessageKey(message),
 			TS:     message.TS,
 			Sender: sender,
@@ -125,19 +114,19 @@ func Export(account, chat string, start, end int64, out string) (ExportStats, er
 // 微信昵称常见「全是零宽字符/换行/空格」的占位写法，这类名字会被跳过。
 func preferredName(message chatMessage, groupNames, nickNames map[string]string) string {
 	for _, name := range []string{nickNames[message.SenderWxid], groupNames[message.SenderWxid]} {
-		if meaningfulName(name) {
+		if textutil.Meaningful(name) {
 			return strings.TrimSpace(name)
 		}
 	}
 	name := message.SenderWxid
-	if !meaningfulName(name) {
+	if !textutil.Meaningful(name) {
 		name = "未知成员"
 	}
 	return strings.TrimSpace(name)
 }
 
 // marshalExport 输出「一行一条消息」的 JSON，方便人和模型逐行阅读。
-func marshalExport(chat string, start, end int64, messages []ExportMessage, participants int) ([]byte, error) {
+func marshalExport(chat string, start, end int64, messages []exportdata.Message, participants int) ([]byte, error) {
 	var buffer bytes.Buffer
 	buffer.WriteString("{\n")
 	writeJSONField(&buffer, "chat", chat, true)
