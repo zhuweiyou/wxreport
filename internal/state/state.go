@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,6 +17,7 @@ import (
 
 	"wxreport/internal/fsutil"
 	"wxreport/internal/rank"
+	"wxreport/internal/urlfilter"
 )
 
 const (
@@ -626,7 +626,7 @@ func deriveResourcesFromMessages(messages []rank.Message) []Resource {
 	out := make([]Resource, 0, len(messages))
 	for _, message := range messages {
 		url := strings.TrimSpace(message.Link)
-		if url == "" || seen[url] || isExcludedResourceURL(url) {
+		if url == "" || seen[url] || urlfilter.ExcludedResourceURL(url) {
 			continue
 		}
 		seen[url] = true
@@ -649,7 +649,7 @@ func filterResourcesToWindow(resources []Resource, windowURLs map[string]bool) [
 	seen := make(map[string]bool, len(resources))
 	for _, resource := range resources {
 		url := strings.TrimSpace(resource.URL)
-		if url == "" || seen[url] || !windowURLs[url] || isExcludedResourceURL(url) {
+		if url == "" || seen[url] || !windowURLs[url] || urlfilter.ExcludedResourceURL(url) {
 			continue
 		}
 		seen[url] = true
@@ -660,17 +660,6 @@ func filterResourcesToWindow(resources []Resource, windowURLs map[string]bool) [
 		out = append(out, Resource{Title: title, URL: url})
 	}
 	return out
-}
-
-// isExcludedResourceURL 判断 URL 是否属于不应进入资源列表的系统消息（当前：微信红包）。
-func isExcludedResourceURL(raw string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(parsed.Hostname())
-	path := strings.ToLower(parsed.Path)
-	return host == "wxapp.tenpay.com" && strings.HasPrefix(path, "/mmpayhb/wxhb_personalreceive")
 }
 
 func planMessage(message rank.Message) PlanMessage {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"wxreport/internal/fsutil"
+	"wxreport/internal/urlfilter"
 )
 
 // ExportMessage 是导出文件里的一条消息。Index 从 1 开始，供话题聚类引用。
@@ -84,7 +85,7 @@ func Export(account, chat string, start, end int64, out string) (ExportStats, er
 		link := ""
 		for _, raw := range messageURLs(message, card) {
 			cleaned := cleanURL(raw)
-			if cleaned == "" || isExcludedResourceURL(cleaned) {
+			if cleaned == "" || urlfilter.ExcludedResourceURL(cleaned) {
 				continue
 			}
 			link = cleaned

@@ -339,6 +339,21 @@ func TestDeriveResourcesExcludesWechatRedPacket(t *testing.T) {
 	}
 }
 
+func TestDeriveResourcesExcludesVideoChannelAvatar(t *testing.T) {
+	avatar := testMessage(1, "m1", 500, "甲", "视频号头像")
+	avatar.Kind = "link"
+	avatar.Link = "https://wx.qlogo.cn/finderhead/ver_1/abc/0"
+	avatar.LinkTitle = "头像"
+	normal := testMessage(2, "m2", 600, "乙", "看文章")
+	normal.Kind = "link"
+	normal.Link = "https://mp.weixin.qq.com/s?__biz=1"
+	normal.LinkTitle = "文章"
+	got := deriveResourcesFromMessages([]rank.Message{avatar, normal})
+	if len(got) != 1 || got[0].URL != "https://mp.weixin.qq.com/s?__biz=1" {
+		t.Fatalf("resources = %+v, want only normal link", got)
+	}
+}
+
 func TestApplyEvictsTopicsWithNoMessagesInWindow(t *testing.T) {
 	st := &State{
 		Version:   Version,
