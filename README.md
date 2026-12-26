@@ -4,8 +4,8 @@
 
 ## 运行时依赖
 
-- **SIWX**：<https://github.com/ImUpXuu/SIWX>。负责微信 4.x 本地数据库的发现和解密，本机运行并提供 HTTP API。
-  - 下载：从 [SIWX Releases](https://github.com/ImUpXuu/SIWX/releases) 获取对应平台版本：
+- **SIWX**：<https://github.com/upxuu/siwx>。负责微信 4.x 本地数据库的发现和解密，本机运行并提供 HTTP API。
+  - 下载：从 [SIWX Releases](https://github.com/upxuu/siwx/releases) 获取对应平台版本：
     - Windows：`stories-in-wx-v*-windows-x64.exe`
     - macOS：`stories-in-wx-v*-macos.dmg`
   - 启动后按 Web 控制台引导完成：选择账号 → 提取密钥并解密；运行期间保持微信登录。
