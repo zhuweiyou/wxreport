@@ -81,13 +81,55 @@ data/latest-report.png             最近一次长图
 
 ## 后台运行
 
+### macOS（launchd）
+
+把下面的 plist 保存到 `~/Library/LaunchAgents/com.example.wxreport.plist`，把路径换成实际目录（label 可自定义）：
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.example.wxreport</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/path/to/wxreport</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/path/to</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>StandardOutPath</key>
+    <string>/path/to/logs/launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/path/to/logs/launchd.err.log</string>
+</dict>
+</plist>
+```
+
 ```bash
 mkdir -p logs
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.wxreport.plist   # 首次加载
+launchctl kickstart -k gui/$(id -u)/com.example.wxreport                               # 重启（改完 config.toml 后执行）
+```
 
-# macOS
+配置只在启动时读取，**修改 `config.toml` 后需要重启后台进程**（`launchctl kickstart -k ...`）才会生效。
+
+### 通用 / 临时运行（nohup）
+
+```bash
+mkdir -p logs
 nohup ./wxreport >> logs/wxreport.log 2>&1 &
+```
 
-# Windows (cmd)
+### Windows（cmd）
+
+```cmd
 start /b "" cmd /c ".\wxreport.exe >> logs\wxreport.log 2>&1"
 ```
 
